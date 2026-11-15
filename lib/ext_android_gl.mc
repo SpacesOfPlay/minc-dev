@@ -242,8 +242,6 @@ const i32 GLX_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB = 2;
 
 // GL functions used directly (not via GLX function pointers)
 extern "libGLESv3.so" void glGetIntegerv(u32 pname, i32* params);
-const i32 GL_NUM_EXTENSIONS = 33309;
-const i32 GL_FRAMEBUFFER_BINDING = 36006;
 const u32 GL_WRITE_ONLY = 0x88B9;
 const u32 GL_READ_WRITE = 0x88BA;
 const u32 GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS = 0x90DD;
@@ -300,6 +298,8 @@ const u32 GL_CLAMP_TO_EDGE = 33071;
 const u32 GL_COLOR = 6144;
 const u32 GL_COLOR_ATTACHMENT0 = 36064;
 const u32 GL_COLOR_BUFFER_BIT = 16384;
+const u32 GL_DEPTH_BUFFER_BIT = 256;
+const u32 GL_STENCIL_BUFFER_BIT = 1024;
 const u32 GL_COMPARE_REF_TO_TEXTURE = 34894;
 const u32 GL_COMPILE_STATUS = 35713;
 const u32 GL_COMPRESSED_R11_EAC = 37488;

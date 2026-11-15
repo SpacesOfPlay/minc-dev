@@ -4,6 +4,7 @@ import ext_libc;
 
 when os(windows) {
     extern "d3d11.dll" i32 D3D11CreateDeviceAndSwapChain(void* adapter, i32 driverType, void* software, u32 flags, void* featureLevels, u32 numFeatureLevels, u32 sdkVersion, void* swapChainDesc, void** swapChain, void** device, i32* featureLevel, void** deviceContext);
+    extern "d3d11.dll" i32 D3D11CreateDevice(void* adapter, i32 driverType, void* software, u32 flags, void* featureLevels, u32 numFeatureLevels, u32 sdkVersion, void** device, i32* featureLevel, void** deviceContext);
     // Runtime HLSL compiler (d3dcompiler_47.dll).
     extern "d3dcompiler_47.dll" i32 D3DCompile(void* src, u64 srcLen, u8* name, void* defs, void* inc, u8* entry, u8* target, u32 flags1, u32 flags2, void** code, void** errmsgs);
     extern "kernel32.dll" void* LoadLibraryA(u8* name);

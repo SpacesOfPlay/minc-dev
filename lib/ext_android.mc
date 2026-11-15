@@ -73,6 +73,8 @@ const i32 AMOTION_EVENT_ACTION_POINTER_INDEX_MASK  = 0xff00;
 const i32 AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT = 8;
 
 const i32 AKEYCODE_BACK = 4;
+const i32 AKEY_EVENT_ACTION_UP = 1;
+const i32 AKEY_EVENT_FLAG_CANCELED = 0x20;
 
 const i32 AINPUT_EVENT_TYPE_KEY     = 1;
 const i32 AINPUT_EVENT_TYPE_MOTION  = 2;
@@ -126,6 +128,8 @@ extern "libandroid.so" f32 AMotionEvent_getX(AInputEvent* event, i64 pointer_ind
 extern "libandroid.so" f32 AMotionEvent_getY(AInputEvent* event, i64 pointer_index);
 
 extern "libandroid.so" i32 AKeyEvent_getKeyCode(AInputEvent* event);
+extern "libandroid.so" i32 AKeyEvent_getAction(AInputEvent* event);
+extern "libandroid.so" i32 AKeyEvent_getFlags(AInputEvent* event);
 
 extern "libandroid.so" ALooper* ALooper_prepare(i32 opts);
 extern "libandroid.so" i32 ALooper_addFd(ALooper* looper, i32 fd, i32 ident, i32 events, fn(i32, i32, void*): i32 callback, void* data);

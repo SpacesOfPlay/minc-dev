@@ -926,9 +926,6 @@ void simgui_setup(simgui_desc_t* desc) {
     _simgui_imgui_create_context();
     _simgui_imgui_style_colors_dark();
     ImGuiIO* io = _simgui_imgui_get_io();
-    if _simgui.desc.no_default_font == 0 {
-        _simgui_io_add_font_default(io);
-    }
     io.IniFilename = _simgui.desc.ini_filename;
     io.ConfigMacOSXBehaviors = _simgui_is_osx();
     io.BackendRendererName = "sokol-imgui";
@@ -936,9 +933,18 @@ void simgui_setup(simgui_desc_t* desc) {
     if _simgui.desc.disable_set_mouse_cursor == 0 {
         io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
     }
+    _simgui.cur_dpi_scale = sapp_dpi_scale();
+    assert(_simgui.cur_dpi_scale > 0.0f);
+    io.DisplaySize.x = sapp_widthf() / _simgui.cur_dpi_scale;
+    io.DisplaySize.y = sapp_heightf() / _simgui.cur_dpi_scale;
+    io.DisplayFramebufferScale.x = _simgui.cur_dpi_scale;
+    io.DisplayFramebufferScale.y = _simgui.cur_dpi_scale;
     ImGuiPlatformIO* pio = _simgui_imgui_get_platform_io();
     pio.Platform_SetClipboardTextFn = _simgui_set_clipboard;
     pio.Platform_GetClipboardTextFn = _simgui_get_clipboard;
+    if _simgui.desc.no_default_font == 0 {
+        _simgui_io_add_font_default(io);
+    }
     io.ConfigWindowsResizeFromEdges = !_simgui.desc.disable_windows_resize_from_edges;
     sg_push_debug_group("sokol-imgui-setup");
     _simgui.def_shd = _simgui_minc_shader();
@@ -1140,7 +1146,7 @@ void simgui_flush() {
     u64 ib_offset = 0;
     noinit sg_write_buffer_desc write_desc;
     _simgui_clear(&write_desc, cast(u64, sizeof(write_desc)));
-    for i32 cl_index = 0; cl_index < draw_data.CmdLists.Size; cl_index++ {
+    for i32 cl_index = 0; cl_index < draw_data.CmdLists.Size; _simgui.cmd_list_count++ {
         ImDrawList* cl = _simgui_imdrawlist_at(draw_data, cl_index);
         u64 vtx_size = cast(u64, cl.VtxBuffer.Size) * cast(u64, sizeof(ImDrawVert));
         u64 idx_size = cast(u64, cl.IdxBuffer.Size) * cast(u64, sizeof(ImDrawIdx));
@@ -1164,7 +1170,7 @@ void simgui_flush() {
         }
         vb_offset += vtx_size;
         ib_offset = _simgui_roundup4(ib_offset + idx_size);
-        _simgui.cmd_list_count++;
+        cl_index++;
     }
     sg_pop_debug_group();
 }
@@ -2199,9 +2205,6 @@ void simgui_setup(simgui_desc_t* desc) {
     _simgui_imgui_create_context();
     _simgui_imgui_style_colors_dark();
     ImGuiIO* io = _simgui_imgui_get_io();
-    if _simgui.desc.no_default_font == 0 {
-        _simgui_io_add_font_default(io);
-    }
     io.IniFilename = _simgui.desc.ini_filename;
     io.ConfigMacOSXBehaviors = _simgui_is_osx();
     io.BackendRendererName = "sokol-imgui";
@@ -2209,9 +2212,18 @@ void simgui_setup(simgui_desc_t* desc) {
     if _simgui.desc.disable_set_mouse_cursor == 0 {
         io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
     }
+    _simgui.cur_dpi_scale = sapp_dpi_scale();
+    assert(_simgui.cur_dpi_scale > 0.0f);
+    io.DisplaySize.x = sapp_widthf() / _simgui.cur_dpi_scale;
+    io.DisplaySize.y = sapp_heightf() / _simgui.cur_dpi_scale;
+    io.DisplayFramebufferScale.x = _simgui.cur_dpi_scale;
+    io.DisplayFramebufferScale.y = _simgui.cur_dpi_scale;
     ImGuiPlatformIO* pio = _simgui_imgui_get_platform_io();
     pio.Platform_SetClipboardTextFn = _simgui_set_clipboard;
     pio.Platform_GetClipboardTextFn = _simgui_get_clipboard;
+    if _simgui.desc.no_default_font == 0 {
+        _simgui_io_add_font_default(io);
+    }
     io.ConfigWindowsResizeFromEdges = !_simgui.desc.disable_windows_resize_from_edges;
     sg_push_debug_group("sokol-imgui-setup");
     _simgui.def_shd = _simgui_minc_shader();
@@ -2413,7 +2425,7 @@ void simgui_flush() {
     u64 ib_offset = 0;
     noinit sg_write_buffer_desc write_desc;
     _simgui_clear(&write_desc, cast(u64, sizeof(write_desc)));
-    for i32 cl_index = 0; cl_index < draw_data.CmdLists.Size; cl_index++ {
+    for i32 cl_index = 0; cl_index < draw_data.CmdLists.Size; _simgui.cmd_list_count++ {
         ImDrawList* cl = _simgui_imdrawlist_at(draw_data, cl_index);
         u64 vtx_size = cast(u64, cl.VtxBuffer.Size) * cast(u64, sizeof(ImDrawVert));
         u64 idx_size = cast(u64, cl.IdxBuffer.Size) * cast(u64, sizeof(ImDrawIdx));
@@ -2437,7 +2449,7 @@ void simgui_flush() {
         }
         vb_offset += vtx_size;
         ib_offset = _simgui_roundup4(ib_offset + idx_size);
-        _simgui.cmd_list_count++;
+        cl_index++;
     }
     sg_pop_debug_group();
 }

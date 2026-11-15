@@ -218,7 +218,7 @@ PngImage png_decode(u8* data, i64 nbytes) {
         u8* chunk_data = data + pos + 8;
         i32 chunk_total = 12 + cast(i32, chunk_len);
 
-        if chunk_len > 2147483635 || pos + chunk_total > len {
+        if cast(i64, pos) + 12 + cast(i64, chunk_len) > cast(i64, len) {
             free(idat_buf);
             return png_error("truncated chunk");
         }

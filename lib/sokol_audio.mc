@@ -35,27 +35,31 @@ enum saudio_log_item {
     SAUDIO_LOGITEM_ALSA_SND_PCM_HW_PARAMS_SET_RATE_NEAR_FAILED = 6,
     SAUDIO_LOGITEM_ALSA_SND_PCM_HW_PARAMS_FAILED = 7,
     SAUDIO_LOGITEM_ALSA_PTHREAD_CREATE_FAILED = 8,
-    SAUDIO_LOGITEM_WASAPI_CREATE_EVENT_FAILED = 9,
-    SAUDIO_LOGITEM_WASAPI_CREATE_DEVICE_ENUMERATOR_FAILED = 10,
-    SAUDIO_LOGITEM_WASAPI_GET_DEFAULT_AUDIO_ENDPOINT_FAILED = 11,
-    SAUDIO_LOGITEM_WASAPI_DEVICE_ACTIVATE_FAILED = 12,
-    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_INITIALIZE_FAILED = 13,
-    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_GET_BUFFER_SIZE_FAILED = 14,
-    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_GET_SERVICE_FAILED = 15,
-    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_SET_EVENT_HANDLE_FAILED = 16,
-    SAUDIO_LOGITEM_WASAPI_CREATE_THREAD_FAILED = 17,
-    SAUDIO_LOGITEM_AAUDIO_STREAMBUILDER_OPEN_STREAM_FAILED = 18,
-    SAUDIO_LOGITEM_AAUDIO_PTHREAD_CREATE_FAILED = 19,
-    SAUDIO_LOGITEM_AAUDIO_RESTARTING_STREAM_AFTER_ERROR = 20,
-    SAUDIO_LOGITEM_USING_AAUDIO_BACKEND = 21,
-    SAUDIO_LOGITEM_AAUDIO_CREATE_STREAMBUILDER_FAILED = 22,
-    SAUDIO_LOGITEM_COREAUDIO_NEW_OUTPUT_FAILED = 23,
-    SAUDIO_LOGITEM_COREAUDIO_ALLOCATE_BUFFER_FAILED = 24,
-    SAUDIO_LOGITEM_COREAUDIO_START_FAILED = 25,
-    SAUDIO_LOGITEM_BACKEND_BUFFER_SIZE_ISNT_MULTIPLE_OF_PACKET_SIZE = 26,
-    SAUDIO_LOGITEM_VITA_SCEAUDIO_OPEN_FAILED = 27,
-    SAUDIO_LOGITEM_VITA_PTHREAD_CREATE_FAILED = 28,
-    SAUDIO_LOGITEM_N3DS_NDSP_OPEN_FAILED = 29,
+    SAUDIO_LOGITEM_PULSEAUDIO_INVALID_SAMPLE_SPEC = 9,
+    SAUDIO_LOGITEM_PULSEAUDIO_SIMPLE_NEW_FAILED = 10,
+    SAUDIO_LOGITEM_PULSEAUDIO_SIMPLE_WRITE_FAILED = 11,
+    SAUDIO_LOGITEM_PULSEAUDIO_PTHREAD_CREATE_FAILED = 12,
+    SAUDIO_LOGITEM_WASAPI_CREATE_EVENT_FAILED = 13,
+    SAUDIO_LOGITEM_WASAPI_CREATE_DEVICE_ENUMERATOR_FAILED = 14,
+    SAUDIO_LOGITEM_WASAPI_GET_DEFAULT_AUDIO_ENDPOINT_FAILED = 15,
+    SAUDIO_LOGITEM_WASAPI_DEVICE_ACTIVATE_FAILED = 16,
+    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_INITIALIZE_FAILED = 17,
+    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_GET_BUFFER_SIZE_FAILED = 18,
+    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_GET_SERVICE_FAILED = 19,
+    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_SET_EVENT_HANDLE_FAILED = 20,
+    SAUDIO_LOGITEM_WASAPI_CREATE_THREAD_FAILED = 21,
+    SAUDIO_LOGITEM_AAUDIO_STREAMBUILDER_OPEN_STREAM_FAILED = 22,
+    SAUDIO_LOGITEM_AAUDIO_PTHREAD_CREATE_FAILED = 23,
+    SAUDIO_LOGITEM_AAUDIO_RESTARTING_STREAM_AFTER_ERROR = 24,
+    SAUDIO_LOGITEM_USING_AAUDIO_BACKEND = 25,
+    SAUDIO_LOGITEM_AAUDIO_CREATE_STREAMBUILDER_FAILED = 26,
+    SAUDIO_LOGITEM_COREAUDIO_NEW_OUTPUT_FAILED = 27,
+    SAUDIO_LOGITEM_COREAUDIO_ALLOCATE_BUFFER_FAILED = 28,
+    SAUDIO_LOGITEM_COREAUDIO_START_FAILED = 29,
+    SAUDIO_LOGITEM_BACKEND_BUFFER_SIZE_ISNT_MULTIPLE_OF_PACKET_SIZE = 30,
+    SAUDIO_LOGITEM_VITA_SCEAUDIO_OPEN_FAILED = 31,
+    SAUDIO_LOGITEM_VITA_PTHREAD_CREATE_FAILED = 32,
+    SAUDIO_LOGITEM_N3DS_NDSP_OPEN_FAILED = 33,
 }
 enum saudio_n3ds_ndspinterptype {
     SAUDIO_N3DS_DSP_INTERP_POLYPHASE = 0,
@@ -162,7 +166,9 @@ struct _saudio_state_t {
     SOKOL_API_DECL      - same as SOKOL_AUDIO_API_DECL
     SOKOL_API_IMPL      - public function implementation prefix (default: -)
 
-    SAUDIO_RING_MAX_SLOTS           - max number of slots in the push-audio ring buffer (default 1024)
+    SAUDIO_RING_MAX_SLOTS - max number of slots in the push-audio ring buffer (default 1024)
+    SAUDIO_USE_ALSA     - force the ALSA backend on Linux
+                          (otherwise the PulseAudio backend is used)
 
     If sokol_audio.h is compiled as a DLL, define the following before
     including the declaration or implementation:
@@ -176,8 +182,8 @@ struct _saudio_state_t {
 
     - on macOS: AudioToolbox
     - on iOS: AudioToolbox, AVFoundation
-    - on FreeBSD: asound
-    - on Linux: asound
+    - on Linux/FreeBSD with ALSA: asound
+    - on Linux/FreeBSD with PulseAudio: pulse-simple, pulse
     - on Android: aaudio
     - on Windows with MSVC or Clang toolchain: no action needed, libs are defined in-source via pragma-comment-lib
     - on Windows with MINGW/MSYS2 gcc: compile with '-mwin32' and link with -lole32
@@ -190,8 +196,7 @@ struct _saudio_state_t {
     Sokol Audio feeds into platform-specific audio backends:
 
     - Windows: WASAPI
-    - Linux: ALSA
-    - FreeBSD: ALSA
+    - Linux/FreeBSD: PulseAudio (default) or ALSA
     - macOS: CoreAudio
     - iOS: CoreAudio+AVAudioSession
     - emscripten: WebAudio with ScriptProcessorNode
@@ -516,19 +521,25 @@ struct _saudio_state_t {
     so you shouldn't need to add additional linker libs in the build process
     (otherwise this is a bug which should be fixed in sokol_audio.h).
 
+    THE PULSEAUDIO BACKEND
+    ======================
+    The PulseAudio backend is automatically selected when compiling
+    on Linux or FreeBSD.
+
+    You need to link with the 'pulse-simple' and 'pulse' libraries,
+    and the header <pulse/simple.h> must be present (on Ubuntu, those
+    are installed via the libpulse-dev package).
+
     THE ALSA BACKEND
     ================
-    The ALSA backend is automatically selected when compiling on Linux
-    ('linux' is defined).
+    NOTE: the ALSA backend is deprecated.
 
-    For thread synchronisation, the pthread_mutex_* functions are used.
-
-    Samples are directly forwarded to ALSA in 32-bit float format, no
-    further conversion is taking place.
+    To build the ALSA backend on Linux/FreeBSD, define SAUDIO_USE_ALSA before
+    including the sokol_audio.h implementation.
 
     You need to link with the 'asound' library, and the <alsa/asoundlib.h>
-    header must be present (usually both are installed with some sort
-    of ALSA development package).
+    header must be present (on Ubuntu, those are installed via the
+    `libasound2-dev` package).
 
     THE VITA BACKEND
     ================
@@ -672,16 +683,10 @@ struct _saudio_state_t {
         3. This notice may not be removed or altered from any source
         distribution.
 */
-// ██       ██████   ██████   ██████  ██ ███    ██  ██████
-// ██      ██    ██ ██       ██       ██ ████   ██ ██
-// ██      ██    ██ ██   ███ ██   ███ ██ ██ ██  ██ ██   ███
-// ██      ██    ██ ██    ██ ██    ██ ██ ██  ██ ██ ██    ██
-// ███████  ██████   ██████   ██████  ██ ██   ████  ██████
-//
 // >>logging
 when defined(SOKOL_DEBUG) {
 private {
-u8*[30] _saudio_log_messages = {
+u8*[34] _saudio_log_messages = {
     "OK: Ok", "MALLOC_FAILED: memory allocation failed",
     "ALSA_SND_PCM_OPEN_FAILED: snd_pcm_open() failed",
     "ALSA_FLOAT_SAMPLES_NOT_SUPPORTED: floating point sample format not supported",
@@ -690,6 +695,10 @@ u8*[30] _saudio_log_messages = {
     "ALSA_SND_PCM_HW_PARAMS_SET_RATE_NEAR_FAILED: snd_pcm_hw_params_set_rate_near() failed",
     "ALSA_SND_PCM_HW_PARAMS_FAILED: snd_pcm_hw_params() failed",
     "ALSA_PTHREAD_CREATE_FAILED: pthread_create() failed",
+    "PULSEAUDIO_INVALID_SAMPLE_SPEC: requested sample rate or channel count not supported",
+    "PULSEAUDIO_SIMPLE_NEW_FAILED: pa_simple_new() failed",
+    "PULSEAUDIO_SIMPLE_WRITE_FAILED: pa_simple_write() failed (connection to server lost)",
+    "PULSEAUDIO_PTHREAD_CREATE_FAILED: pthread_create() failed",
     "WASAPI_CREATE_EVENT_FAILED: CreateEvent() failed",
     "WASAPI_CREATE_DEVICE_ENUMERATOR_FAILED: CoCreateInstance() for IMMDeviceEnumerator failed",
     "WASAPI_GET_DEFAULT_AUDIO_ENDPOINT_FAILED: IMMDeviceEnumerator.GetDefaultAudioEndpoint() failed",
@@ -714,12 +723,6 @@ u8*[30] _saudio_log_messages = {
 };
 }
 }
-// ██████  ██    ██ ██████  ██      ██  ██████
-// ██   ██ ██    ██ ██   ██ ██      ██ ██
-// ██████  ██    ██ ██████  ██      ██ ██
-// ██      ██    ██ ██   ██ ██      ██ ██
-// ██       ██████  ██████  ███████ ██  ██████
-//
 // >>public
 void saudio_setup(saudio_desc* desc) {
     assert(cast(i64, !_saudio.valid));
@@ -838,12 +841,6 @@ void _saudio_log(saudio_log_item log_item, u32 log_level, u32 line_nr) {
         }
     }
 }
-// ███    ███ ███████ ███    ███  ██████  ██████  ██    ██
-// ████  ████ ██      ████  ████ ██    ██ ██   ██  ██  ██
-// ██ ████ ██ █████   ██ ████ ██ ██    ██ ██████    ████
-// ██  ██  ██ ██      ██  ██  ██ ██    ██ ██   ██    ██
-// ██      ██ ███████ ██      ██  ██████  ██   ██    ██
-//
 // >>memory
 void _saudio_clear(void* ptr, u64 size) {
     assert(ptr && size > 0);
@@ -874,12 +871,6 @@ void _saudio_free(void* ptr) {
         free(ptr);
     }
 }
-// ██████  ██ ███    ██  ██████  ██████  ██    ██ ███████ ███████ ███████ ██████
-// ██   ██ ██ ████   ██ ██       ██   ██ ██    ██ ██      ██      ██      ██   ██
-// ██████  ██ ██ ██  ██ ██   ███ ██████  ██    ██ █████   █████   █████   ██████
-// ██   ██ ██ ██  ██ ██ ██    ██ ██   ██ ██    ██ ██      ██      ██      ██   ██
-// ██   ██ ██ ██   ████  ██████  ██████   ██████  ██      ██      ███████ ██   ██
-//
 // >>ringbuffer
 i32 _saudio_ring_idx(_saudio_ring_t* ring, i32 i) {
     return i % ring.num;
@@ -917,12 +908,6 @@ i32 _saudio_ring_dequeue(_saudio_ring_t* ring) {
     ring.tail = _saudio_ring_idx(ring, ring.tail + 1);
     return val;
 }
-// ███████ ██ ███████  ██████
-// ██      ██ ██      ██    ██
-// █████   ██ █████   ██    ██
-// ██      ██ ██      ██    ██
-// ██      ██ ██       ██████
-//
 // >>fifo
 void _saudio_fifo_init_mutex(_saudio_fifo_t* fifo) {
     _saudio_mutex_init(&fifo.mutex);
@@ -1037,32 +1022,20 @@ i32 _saudio_fifo_read(_saudio_fifo_t* fifo, u8* ptr, i32 num_bytes) {
 // =====================================================================
 when (os(windows)) || (os(macos) || os(ios)) || (os(linux)) {
 private {
-// ██████  ██    ██ ███    ███ ███    ███ ██    ██
-// ██   ██ ██    ██ ████  ████ ████  ████  ██  ██
-// ██   ██ ██    ██ ██ ████ ██ ██ ████ ██   ████
-// ██   ██ ██    ██ ██  ██  ██ ██  ██  ██    ██
-// ██████   ██████  ██      ██ ██      ██    ██
-//
 // >>dummy
 }
 }
 
 // =====================================================================
 when (os(macos) || os(ios)) || (os(android)) || (os(linux)) {
-// ██ ███    ███ ██████  ██      ███████ ███    ███ ███████ ███    ██ ████████  █████  ████████ ██  ██████  ███    ██
-// ██ ████  ████ ██   ██ ██      ██      ████  ████ ██      ████   ██    ██    ██   ██    ██    ██ ██    ██ ████   ██
-// ██ ██ ████ ██ ██████  ██      █████   ██ ████ ██ █████   ██ ██  ██    ██    ███████    ██    ██ ██    ██ ██ ██  ██
-// ██ ██  ██  ██ ██      ██      ██      ██  ██  ██ ██      ██  ██ ██    ██    ██   ██    ██    ██ ██    ██ ██  ██ ██
-// ██ ██      ██ ██      ███████ ███████ ██      ██ ███████ ██   ████    ██    ██   ██    ██    ██  ██████  ██   ████
-//
+// platform detection defines
+// platform-specific headers and definitions
+// >>structs
+struct _saudio_mutex_t {
+    pthread_mutex_t mutex;
+}
 // >>implementation
 private {
-// ███    ███ ██    ██ ████████ ███████ ██   ██
-// ████  ████ ██    ██    ██    ██       ██ ██
-// ██ ████ ██ ██    ██    ██    █████     ███
-// ██  ██  ██ ██    ██    ██    ██       ██ ██
-// ██      ██  ██████     ██    ███████ ██   ██
-//
 // >>mutex
 void _saudio_mutex_init(_saudio_mutex_t* m) {
     noinit pthread_mutexattr_t attr;
@@ -1078,22 +1051,6 @@ void _saudio_mutex_lock(_saudio_mutex_t* m) {
 void _saudio_mutex_unlock(_saudio_mutex_t* m) {
     pthread_mutex_unlock(&m.mutex);
 }
-}
-}
-
-// =====================================================================
-when (os(macos) || os(ios)) || (os(android)) {
-// platform detection defines
-// platform-specific headers and definitions
-// ███████ ████████ ██████  ██    ██  ██████ ████████ ███████
-// ██         ██    ██   ██ ██    ██ ██         ██    ██
-// ███████    ██    ██████  ██    ██ ██         ██    ███████
-//      ██    ██    ██   ██ ██    ██ ██         ██         ██
-// ███████    ██    ██   ██  ██████   ██████    ██    ███████
-//
-// >>structs
-struct _saudio_mutex_t {
-    pthread_mutex_t mutex;
 }
 }
 
@@ -1501,12 +1458,6 @@ struct IAudioRenderClient {
 }
 
 /* fix for Visual Studio 2015 SDKs */
-// ███████ ████████ ██████  ██    ██  ██████ ████████ ███████
-// ██         ██    ██   ██ ██    ██ ██         ██    ██
-// ███████    ██    ██████  ██    ██ ██         ██    ███████
-//      ██    ██    ██   ██ ██    ██ ██         ██         ██
-// ███████    ██    ██   ██  ██████   ██████    ██    ███████
-//
 // >>structs
 struct _saudio_mutex_t {
     CRITICAL_SECTION critsec;
@@ -1531,12 +1482,6 @@ struct _saudio_wasapi_backend_t {
     _saudio_wasapi_thread_data_t thread;
 }
 
-// ██ ███    ███ ██████  ██      ███████ ███    ███ ███████ ███    ██ ████████  █████  ████████ ██  ██████  ███    ██
-// ██ ████  ████ ██   ██ ██      ██      ████  ████ ██      ████   ██    ██    ██   ██    ██    ██ ██    ██ ████   ██
-// ██ ██ ████ ██ ██████  ██      █████   ██ ████ ██ █████   ██ ██  ██    ██    ███████    ██    ██ ██    ██ ██ ██  ██
-// ██ ██  ██  ██ ██      ██      ██      ██  ██  ██ ██      ██  ██ ██    ██    ██   ██    ██    ██ ██    ██ ██  ██ ██
-// ██ ██      ██ ██      ███████ ███████ ██      ██ ███████ ██   ████    ██    ██   ██    ██    ██  ██████  ██   ████
-//
 // >>implementation
 // platform detection defines
 // platform-specific headers and definitions
@@ -1588,12 +1533,6 @@ GUID _saudio_KSDATAFORMAT_SUBTYPE_IEEE_FLOAT = GUID{
 
 private {
 
-// ███    ███ ██    ██ ████████ ███████ ██   ██
-// ████  ████ ██    ██    ██    ██       ██ ██
-// ██ ████ ██ ██    ██    ██    █████     ███
-// ██  ██  ██ ██    ██    ██    ██       ██ ██
-// ██      ██  ██████     ██    ███████ ██   ██
-//
 // >>mutex
 void _saudio_mutex_init(_saudio_mutex_t* m) {
     InitializeCriticalSection(&m.critsec);
@@ -1820,12 +1759,6 @@ void _saudio_wasapi_backend_shutdown() {
 }
 }
 
-// ██     ██ ███████ ██████   █████  ██    ██ ██████  ██  ██████
-// ██     ██ ██      ██   ██ ██   ██ ██    ██ ██   ██ ██ ██    ██
-// ██  █  ██ █████   ██████  ███████ ██    ██ ██   ██ ██ ██    ██
-// ██ ███ ██ ██      ██   ██ ██   ██ ██    ██ ██   ██ ██ ██    ██
-//  ███ ███  ███████ ██████  ██   ██  ██████  ██████  ██  ██████
-//
 // >>webaudio
 bool _saudio_backend_init() {
     return _saudio_wasapi_backend_init();
@@ -1956,12 +1889,6 @@ bool _saudio_coreaudio_backend_init() {
 }
 }
 
-// ██   ██ ██ ████████  █████
-// ██   ██ ██    ██    ██   ██
-// ██   ██ ██    ██    ███████
-// ██   ██ ██    ██    ██   ██
-//  █████  ██    ██    ██   ██
-//
 // >>vita
 bool _saudio_backend_init() {
     return _saudio_coreaudio_backend_init();
@@ -2003,12 +1930,6 @@ private {
 
 private {
 
-// ██████  ██    ██ ███    ███ ███    ███ ██    ██
-// ██   ██ ██    ██ ████  ████ ████  ████  ██  ██
-// ██   ██ ██    ██ ██ ████ ██ ██ ████ ██   ████
-// ██   ██ ██    ██ ██  ██  ██ ██  ██  ██    ██
-// ██████   ██████  ██      ██ ██      ██    ██
-//
 // >>dummy
 aaudio_data_callback_result_t _saudio_aaudio_data_callback(AAudioStream* stream, void* user_data, void* audio_data, i32 num_frames) {
     ignore user_data;
@@ -2102,12 +2023,6 @@ bool _saudio_aaudio_backend_init() {
 }
 }
 
-//  ██████  ██████  ██████  ███████  █████  ██    ██ ██████  ██  ██████
-// ██      ██    ██ ██   ██ ██      ██   ██ ██    ██ ██   ██ ██ ██    ██
-// ██      ██    ██ ██████  █████   ███████ ██    ██ ██   ██ ██ ██    ██
-// ██      ██    ██ ██   ██ ██      ██   ██ ██    ██ ██   ██ ██ ██    ██
-//  ██████  ██████  ██   ██ ███████ ██   ██  ██████  ██████  ██  ██████
-//
 // >>coreaudio
 bool _saudio_backend_init() {
     return _saudio_aaudio_backend_init();
@@ -2140,18 +2055,6 @@ struct pthread_mutex_t {
 struct pthread_mutexattr_t {
     i64 __align;
     u8[8] __opaque;
-}
-
-// platform detection defines
-// ███████ ████████ ██████  ██    ██  ██████ ████████ ███████
-// ██         ██    ██   ██ ██    ██ ██         ██    ██
-// ███████    ██    ██████  ██    ██ ██         ██    ███████
-//      ██    ██    ██   ██ ██    ██ ██         ██         ██
-// ███████    ██    ██   ██  ██████   ██████    ██    ███████
-//
-// >>structs
-struct _saudio_mutex_t {
-    pthread_mutex_t mutex;
 }
 
 struct _saudio_alsa_backend_t {
@@ -2256,12 +2159,6 @@ void _saudio_alsa_backend_shutdown() {
 }
 }
 
-// ██     ██  █████  ███████  █████  ██████  ██
-// ██     ██ ██   ██ ██      ██   ██ ██   ██ ██
-// ██  █  ██ ███████ ███████ ███████ ██████  ██
-// ██ ███ ██ ██   ██      ██ ██   ██ ██      ██
-//  ███ ███  ██   ██ ███████ ██   ██ ██      ██
-//
 // >>wasapi
 bool _saudio_backend_init() {
     return _saudio_alsa_backend_init();
@@ -2284,27 +2181,31 @@ enum saudio_log_item {
     SAUDIO_LOGITEM_ALSA_SND_PCM_HW_PARAMS_SET_RATE_NEAR_FAILED = 6,
     SAUDIO_LOGITEM_ALSA_SND_PCM_HW_PARAMS_FAILED = 7,
     SAUDIO_LOGITEM_ALSA_PTHREAD_CREATE_FAILED = 8,
-    SAUDIO_LOGITEM_WASAPI_CREATE_EVENT_FAILED = 9,
-    SAUDIO_LOGITEM_WASAPI_CREATE_DEVICE_ENUMERATOR_FAILED = 10,
-    SAUDIO_LOGITEM_WASAPI_GET_DEFAULT_AUDIO_ENDPOINT_FAILED = 11,
-    SAUDIO_LOGITEM_WASAPI_DEVICE_ACTIVATE_FAILED = 12,
-    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_INITIALIZE_FAILED = 13,
-    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_GET_BUFFER_SIZE_FAILED = 14,
-    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_GET_SERVICE_FAILED = 15,
-    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_SET_EVENT_HANDLE_FAILED = 16,
-    SAUDIO_LOGITEM_WASAPI_CREATE_THREAD_FAILED = 17,
-    SAUDIO_LOGITEM_AAUDIO_STREAMBUILDER_OPEN_STREAM_FAILED = 18,
-    SAUDIO_LOGITEM_AAUDIO_PTHREAD_CREATE_FAILED = 19,
-    SAUDIO_LOGITEM_AAUDIO_RESTARTING_STREAM_AFTER_ERROR = 20,
-    SAUDIO_LOGITEM_USING_AAUDIO_BACKEND = 21,
-    SAUDIO_LOGITEM_AAUDIO_CREATE_STREAMBUILDER_FAILED = 22,
-    SAUDIO_LOGITEM_COREAUDIO_NEW_OUTPUT_FAILED = 23,
-    SAUDIO_LOGITEM_COREAUDIO_ALLOCATE_BUFFER_FAILED = 24,
-    SAUDIO_LOGITEM_COREAUDIO_START_FAILED = 25,
-    SAUDIO_LOGITEM_BACKEND_BUFFER_SIZE_ISNT_MULTIPLE_OF_PACKET_SIZE = 26,
-    SAUDIO_LOGITEM_VITA_SCEAUDIO_OPEN_FAILED = 27,
-    SAUDIO_LOGITEM_VITA_PTHREAD_CREATE_FAILED = 28,
-    SAUDIO_LOGITEM_N3DS_NDSP_OPEN_FAILED = 29,
+    SAUDIO_LOGITEM_PULSEAUDIO_INVALID_SAMPLE_SPEC = 9,
+    SAUDIO_LOGITEM_PULSEAUDIO_SIMPLE_NEW_FAILED = 10,
+    SAUDIO_LOGITEM_PULSEAUDIO_SIMPLE_WRITE_FAILED = 11,
+    SAUDIO_LOGITEM_PULSEAUDIO_PTHREAD_CREATE_FAILED = 12,
+    SAUDIO_LOGITEM_WASAPI_CREATE_EVENT_FAILED = 13,
+    SAUDIO_LOGITEM_WASAPI_CREATE_DEVICE_ENUMERATOR_FAILED = 14,
+    SAUDIO_LOGITEM_WASAPI_GET_DEFAULT_AUDIO_ENDPOINT_FAILED = 15,
+    SAUDIO_LOGITEM_WASAPI_DEVICE_ACTIVATE_FAILED = 16,
+    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_INITIALIZE_FAILED = 17,
+    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_GET_BUFFER_SIZE_FAILED = 18,
+    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_GET_SERVICE_FAILED = 19,
+    SAUDIO_LOGITEM_WASAPI_AUDIO_CLIENT_SET_EVENT_HANDLE_FAILED = 20,
+    SAUDIO_LOGITEM_WASAPI_CREATE_THREAD_FAILED = 21,
+    SAUDIO_LOGITEM_AAUDIO_STREAMBUILDER_OPEN_STREAM_FAILED = 22,
+    SAUDIO_LOGITEM_AAUDIO_PTHREAD_CREATE_FAILED = 23,
+    SAUDIO_LOGITEM_AAUDIO_RESTARTING_STREAM_AFTER_ERROR = 24,
+    SAUDIO_LOGITEM_USING_AAUDIO_BACKEND = 25,
+    SAUDIO_LOGITEM_AAUDIO_CREATE_STREAMBUILDER_FAILED = 26,
+    SAUDIO_LOGITEM_COREAUDIO_NEW_OUTPUT_FAILED = 27,
+    SAUDIO_LOGITEM_COREAUDIO_ALLOCATE_BUFFER_FAILED = 28,
+    SAUDIO_LOGITEM_COREAUDIO_START_FAILED = 29,
+    SAUDIO_LOGITEM_BACKEND_BUFFER_SIZE_ISNT_MULTIPLE_OF_PACKET_SIZE = 30,
+    SAUDIO_LOGITEM_VITA_SCEAUDIO_OPEN_FAILED = 31,
+    SAUDIO_LOGITEM_VITA_PTHREAD_CREATE_FAILED = 32,
+    SAUDIO_LOGITEM_N3DS_NDSP_OPEN_FAILED = 33,
 }
 
 enum saudio_n3ds_ndspinterptype {
@@ -2352,12 +2253,6 @@ struct saudio_desc {
 
 // platform detection defines
 // platform-specific headers and definitions
-// ███████ ████████ ██████  ██    ██  ██████ ████████ ███████
-// ██         ██    ██   ██ ██    ██ ██         ██    ██
-// ███████    ██    ██████  ██    ██ ██         ██    ███████
-//      ██    ██    ██   ██ ██    ██ ██         ██         ██
-// ███████    ██    ██   ██  ██████   ██████    ██    ███████
-//
 // >>structs
 struct _saudio_mutex_t {
     i32 dummy_mutex;
@@ -2403,12 +2298,6 @@ struct _saudio_state_t {
     _saudio_backend_t backend;
 }
 
-// ██ ███    ███ ██████  ██      ███████ ███    ███ ███████ ███    ██ ████████  █████  ████████ ██  ██████  ███    ██
-// ██ ████  ████ ██   ██ ██      ██      ████  ████ ██      ████   ██    ██    ██   ██    ██    ██ ██    ██ ████   ██
-// ██ ██ ████ ██ ██████  ██      █████   ██ ████ ██ █████   ██ ██  ██    ██    ███████    ██    ██ ██    ██ ██ ██  ██
-// ██ ██  ██  ██ ██      ██      ██      ██  ██  ██ ██      ██  ██ ██    ██    ██   ██    ██    ██ ██    ██ ██  ██ ██
-// ██ ██      ██ ██      ███████ ███████ ██      ██ ███████ ██   ████    ██    ██   ██    ██    ██  ██████  ██   ████
-//
 // >>implementation
 private {
 _saudio_state_t _saudio;
@@ -2424,14 +2313,8 @@ void _saudio_stream_callback(f32* buffer, i32 num_frames, i32 num_channels) {
         _saudio.stream_userdata_cb(buffer, num_frames, num_channels, _saudio.user_data);
     }
 }
-// ██       ██████   ██████   ██████  ██ ███    ██  ██████
-// ██      ██    ██ ██       ██       ██ ████   ██ ██
-// ██      ██    ██ ██   ███ ██   ███ ██ ██ ██  ██ ██   ███
-// ██      ██    ██ ██    ██ ██    ██ ██ ██  ██ ██ ██    ██
-// ███████  ██████   ██████   ██████  ██ ██   ████  ██████
-//
 // >>logging
-u8*[30] _saudio_log_messages = {
+u8*[34] _saudio_log_messages = {
     "OK: Ok", "MALLOC_FAILED: memory allocation failed",
     "ALSA_SND_PCM_OPEN_FAILED: snd_pcm_open() failed",
     "ALSA_FLOAT_SAMPLES_NOT_SUPPORTED: floating point sample format not supported",
@@ -2440,6 +2323,10 @@ u8*[30] _saudio_log_messages = {
     "ALSA_SND_PCM_HW_PARAMS_SET_RATE_NEAR_FAILED: snd_pcm_hw_params_set_rate_near() failed",
     "ALSA_SND_PCM_HW_PARAMS_FAILED: snd_pcm_hw_params() failed",
     "ALSA_PTHREAD_CREATE_FAILED: pthread_create() failed",
+    "PULSEAUDIO_INVALID_SAMPLE_SPEC: requested sample rate or channel count not supported",
+    "PULSEAUDIO_SIMPLE_NEW_FAILED: pa_simple_new() failed",
+    "PULSEAUDIO_SIMPLE_WRITE_FAILED: pa_simple_write() failed (connection to server lost)",
+    "PULSEAUDIO_PTHREAD_CREATE_FAILED: pthread_create() failed",
     "WASAPI_CREATE_EVENT_FAILED: CreateEvent() failed",
     "WASAPI_CREATE_DEVICE_ENUMERATOR_FAILED: CoCreateInstance() for IMMDeviceEnumerator failed",
     "WASAPI_GET_DEFAULT_AUDIO_ENDPOINT_FAILED: IMMDeviceEnumerator.GetDefaultAudioEndpoint() failed",
@@ -2475,12 +2362,6 @@ void _saudio_log(saudio_log_item log_item, u32 log_level, u32 line_nr) {
     }
 }
 
-// ███    ███ ███████ ███    ███  ██████  ██████  ██    ██
-// ████  ████ ██      ████  ████ ██    ██ ██   ██  ██  ██
-// ██ ████ ██ █████   ██ ████ ██ ██    ██ ██████    ████
-// ██  ██  ██ ██      ██  ██  ██ ██    ██ ██   ██    ██
-// ██      ██ ███████ ██      ██  ██████  ██   ██    ██
-//
 // >>memory
 void _saudio_clear(void* ptr, u64 size) {
     assert(ptr && size > 0);
@@ -2515,12 +2396,6 @@ void _saudio_free(void* ptr) {
     }
 }
 
-// ███    ███ ██    ██ ████████ ███████ ██   ██
-// ████  ████ ██    ██    ██    ██       ██ ██
-// ██ ████ ██ ██    ██    ██    █████     ███
-// ██  ██  ██ ██    ██    ██    ██       ██ ██
-// ██      ██  ██████     ██    ███████ ██   ██
-//
 // >>mutex
 void _saudio_mutex_init(_saudio_mutex_t* m) {
     ignore m;
@@ -2538,12 +2413,6 @@ void _saudio_mutex_unlock(_saudio_mutex_t* m) {
     ignore m;
 }
 
-// ██████  ██ ███    ██  ██████  ██████  ██    ██ ███████ ███████ ███████ ██████
-// ██   ██ ██ ████   ██ ██       ██   ██ ██    ██ ██      ██      ██      ██   ██
-// ██████  ██ ██ ██  ██ ██   ███ ██████  ██    ██ █████   █████   █████   ██████
-// ██   ██ ██ ██  ██ ██ ██    ██ ██   ██ ██    ██ ██      ██      ██      ██   ██
-// ██   ██ ██ ██   ████  ██████  ██████   ██████  ██      ██      ███████ ██   ██
-//
 // >>ringbuffer
 i32 _saudio_ring_idx(_saudio_ring_t* ring, i32 i) {
     return i % ring.num;
@@ -2588,12 +2457,6 @@ i32 _saudio_ring_dequeue(_saudio_ring_t* ring) {
     return val;
 }
 
-// ███████ ██ ███████  ██████
-// ██      ██ ██      ██    ██
-// █████   ██ █████   ██    ██
-// ██      ██ ██      ██    ██
-// ██      ██ ██       ██████
-//
 // >>fifo
 void _saudio_fifo_init_mutex(_saudio_fifo_t* fifo) {
     _saudio_mutex_init(&fifo.mutex);
@@ -2708,12 +2571,6 @@ i32 _saudio_fifo_read(_saudio_fifo_t* fifo, u8* ptr, i32 num_bytes) {
 }
 }
 
-// ██████  ██    ██ ███    ███ ███    ███ ██    ██
-// ██   ██ ██    ██ ████  ████ ████  ████  ██  ██
-// ██   ██ ██    ██ ██ ████ ██ ██ ████ ██   ████
-// ██   ██ ██    ██ ██  ██  ██ ██  ██  ██    ██
-// ██████   ██████  ██      ██ ██      ██    ██
-//
 // >>dummy
 export i32 _saudio_emsc_pull(i32 num_frames) {
     assert(cast(i64, _saudio.backend.buffer));
@@ -2763,12 +2620,6 @@ void _saudio_webaudio_backend_shutdown() {
 }
 }
 
-//  █████   █████  ██    ██ ██████  ██  ██████
-// ██   ██ ██   ██ ██    ██ ██   ██ ██ ██    ██
-// ███████ ███████ ██    ██ ██   ██ ██ ██    ██
-// ██   ██ ██   ██ ██    ██ ██   ██ ██ ██    ██
-// ██   ██ ██   ██  ██████  ██████  ██  ██████
-//
 // >>aaudio
 bool _saudio_backend_init() {
     return _saudio_webaudio_backend_init();
@@ -2778,12 +2629,6 @@ void _saudio_backend_shutdown() {
     _saudio_webaudio_backend_shutdown();
 }
 
-// ██████  ██    ██ ██████  ██      ██  ██████
-// ██   ██ ██    ██ ██   ██ ██      ██ ██
-// ██████  ██    ██ ██████  ██      ██ ██
-// ██      ██    ██ ██   ██ ██      ██ ██
-// ██       ██████  ██████  ███████ ██  ██████
-//
 // >>public
 void saudio_setup(saudio_desc* desc) {
     assert(cast(i64, !_saudio.valid));

@@ -36,8 +36,11 @@ minc run sokol_cube.mc
 
 See [`LICENSE.md`](LICENSE.md). Summary:
 
-- Free for individuals, small companies, students, and evaluation.
-- Annual revenue ≥ €100,000 — commercial license required.
+minc is freeware. It is free for everyone to use, for any purpose,
+including commercial use, regardless of company size or revenue.
+
+Payment is voluntary: if minc is useful to you, you can support its
+development by paying what you want or donating at minc.dev.
 
 Contact: <support@minc.dev>.
 

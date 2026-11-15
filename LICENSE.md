@@ -1,13 +1,14 @@
 # minc License Agreement
 
-**Version 1.0 — April 2026**
+**Version 2.0 — October 2026**
 **Copyright (c) 2026 Spaces of Play UG (haftungsbeschränkt). All rights reserved.**
 
 ## Summary
 
-minc is free for individuals, small companies, education, and evaluation.
-Companies and individuals with annual revenue of €100,000 or more need a
-commercial license to use minc for commercial purposes.
+minc is freeware. It is free for everyone to use, for any purpose,
+including commercial use, regardless of company size or revenue.
+Payment is voluntary: if minc is useful to you, you can support its
+development by paying what you want or donating at minc.dev.
 
 ## Terms
 
@@ -16,38 +17,18 @@ commercial license to use minc for commercial purposes.
 - **"minc"** refers to the minc compiler, standard library, and associated
   tools distributed with it.
 - **"You"** refers to the individual or legal entity using minc.
-- **"Annual Revenue"** means gross annual revenue of the legal entity using
-  minc, across all sources.
-- **"Commercial Use"** means using minc to build software for commercial
-  purposes, including internal tools, products, and services.
-- **"Developer"** means an individual who uses the minc compiler directly
-  (writing, compiling, or building software with it).
 
 ### 2. Free Use
 
-You may use minc at no cost if any of the following apply:
+You may use minc at no cost for any purpose, including personal,
+educational, and commercial use. No license purchase is required.
 
-- **Small company or individual**: Your Annual Revenue is below €100,000.
-- **Personal use**: You are using minc for personal, non-commercial projects.
-- **Education**: You are using minc for learning, teaching, or academic research.
-- **Evaluation**: You are evaluating minc for potential commercial use for up to
-  30 days, regardless of revenue.
+### 3. Voluntary Support
 
-### 3. Commercial License
-
-If your Annual Revenue is €100,000 or more and you are making Commercial Use of
-minc, you must purchase a commercial license.
-
-**Pricing:**
-- **€100 per 3 developers** (or part thereof), perpetual.
-- A solo developer or a team of up to 3 needs one license (€100).
-- A team of 4-6 needs two licenses (€200). And so on.
-
-**What you get:**
-- Perpetual right to use the licensed version of minc.
-- Free updates for 1 year from purchase date.
-- After 1 year, you may continue using your current version indefinitely.
-  Accessing newer versions requires a new license.
+You may support minc with a voluntary payment of any amount (suggested
+€10 or more) or a donation through minc.dev. A payment is a contribution
+to the project. It grants no rights beyond those in this License and is
+not required for any use of minc.
 
 ### 4. What You Can Do
 
@@ -68,9 +49,8 @@ minc, you must purchase a commercial license.
 
 ### 6. Source Code
 
-The minc compiler source code is not included in this distribution. Source
-code access may be available under separate agreement. Contact the author
-for inquiries.
+The minc compiler source code is not included in this distribution. A
+source code license is available on request. Contact license@minc.dev.
 
 ### 7. LSP and Editor Extension
 
@@ -109,6 +89,6 @@ THE POSSIBILITY OF SUCH DAMAGE.
 
 ### 10. Contact
 
-For commercial licenses, source code inquiries, or questions:
+For source code inquiries or questions:
 **minc.dev**
 **license@minc.dev**

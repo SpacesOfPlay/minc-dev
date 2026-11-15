@@ -24,6 +24,10 @@ struct Semaphore {
 // void thread_create(Thread* t, fn(void*): void entry, void* arg);
 // void thread_join(Thread* t);
 // void thread_sleep(i32 ms);
+//
+// On Windows and Linux a thread that could not be created leaves
+// t.handle 0, and thread_join on it returns at once. A Linux thread
+// has a 1 MB stack with a guard page below it.
 //  i32 cpu_count();
 //
 // --- Mutex ----------------------------------------------------------

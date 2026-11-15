@@ -27721,11 +27721,11 @@ u8* ImStristr(u8* haystack, u8* haystack_end, u8* needle, u8* needle_end) {
     while !haystack_end && *haystack || haystack_end && haystack < haystack_end {
         if ImToUpper(*haystack) == un0 {
             u8* b = needle + 1;
-            for u8* a = haystack + 1; b < needle_end; a++ {
+            for u8* a = haystack + 1; b < needle_end; b++ {
                 if ImToUpper(*a) != ImToUpper(*b) {
                     break;
                 }
-                b++;
+                a++;
             }
             if b == needle_end {
                 return haystack;
@@ -31565,7 +31565,7 @@ void ImGui_RenderDimmedBackgrounds() {
     if !dim_bg_for_modal && !dim_bg_for_window_list {
         return;
     }
-    ImGuiViewport*[2] viewports_already_dimmed = {null, null};
+    ImGuiViewport*[2] viewports_already_dimmed;
     if dim_bg_for_modal != 0 {
         ImGuiWindow* dim_behind_window = ImGui_FindBottomMostVisibleWindowWithinBeginStack(modal_window);
         ImGui_RenderDimmedBackgroundBehindWindow(dim_behind_window, ImGui_GetColorU32(modal_window.DC.ModalDimBgColor, g.DimBgRatio));
@@ -35903,7 +35903,7 @@ void LockWheelingWindow(ImGuiWindow* window, f32 wheel_amount) {
 
 ImGuiWindow* FindBestWheelingWindow(ImVec2 wheel) {
     ImGuiContext* g = GImGui;
-    ImGuiWindow*[2] windows = {null, null};
+    ImGuiWindow*[2] windows;
     for i32 axis = 0; axis < 2; axis++ {
         if cast(f32*, &wheel)[axis] != 0.0f {
                                     windows[axis] = g.HoveredWindow;
@@ -37657,7 +37657,7 @@ bool ImGui_IsPopupOpen(ImGuiID id, ImGuiPopupFlags popup_flags) {
 
 bool ImGui_IsPopupOpen(u8* str_id, ImGuiPopupFlags popup_flags) {
     ImGuiContext* g = GImGui;
-    var id = cast(ImGuiID, (popup_flags & ImGuiPopupFlags_AnyPopupId) != 0 ? 0 : ImGuiWindow_GetID(g.CurrentWindow, str_id, null));
+    ImGuiID id = (popup_flags & ImGuiPopupFlags_AnyPopupId) != 0 ? 0 : ImGuiWindow_GetID(g.CurrentWindow, str_id, null);
     if popup_flags & ImGuiPopupFlags_AnyPopupLevel && id != 0 {
         assert(0 && "Cannot use IsPopupOpen() with a string id and ImGuiPopupFlags_AnyPopupLevel.");
     }
@@ -41857,7 +41857,7 @@ void ImGui_WindowSyncOwnedViewport(ImGuiWindow* window, ImGuiWindow* parent_wind
         window.Viewport.ParentViewportId = parent_window_in_stack.Viewport.ID;
     } else {
         window.Viewport.ParentViewport = g.IO.ConfigViewportsNoDefaultParent != 0 ? null : ImGui_GetMainViewport();
-        window.Viewport.ParentViewportId = cast(ImGuiID, g.IO.ConfigViewportsNoDefaultParent != 0 ? 0 : ImGui_IMGUI_VIEWPORT_DEFAULT_ID);
+        window.Viewport.ParentViewportId = g.IO.ConfigViewportsNoDefaultParent != 0 ? 0 : ImGui_IMGUI_VIEWPORT_DEFAULT_ID;
     }
 }
 
@@ -42773,7 +42773,7 @@ void ImGui_DockContextProcessUndockWindow(ImGuiContext* ctx, ImGuiWindow* window
         if !(0 != 0) { break; }
     }
     if window.DockNode != null {
-        ImGui_DockNodeRemoveWindow(window.DockNode, window, cast(ImGuiID, clear_persistent_docking_ref != 0 ? 0 : window.DockId));
+        ImGui_DockNodeRemoveWindow(window.DockNode, window, clear_persistent_docking_ref != 0 ? 0 : window.DockId);
     } else {
         window.DockId = 0;
     }
@@ -43533,7 +43533,7 @@ void ImGui_DockNodeUpdate(ImGuiDockNode* node) {
     }
     if host_window && ImGuiDockNode_IsEmpty(node) && node.IsVisible {
         ImDrawList_ChannelsSetCurrent(host_window.DrawList, 0);
-        node.LastBgColor = cast(ImU32, (node_flags & ImGuiDockNodeFlags_PassthruCentralNode) != 0 ? 0 : ImGui_GetColorU32(ImGuiCol_DockingEmptyBg));
+        node.LastBgColor = (node_flags & ImGuiDockNodeFlags_PassthruCentralNode) != 0 ? 0 : ImGui_GetColorU32(ImGuiCol_DockingEmptyBg);
         if node.LastBgColor != 0 {
             ImDrawList_AddRectFilled(host_window.DrawList, node.Pos, op_add_ImVec2_ImVec2(node.Pos, node.Size), node.LastBgColor, 0.0f, 0);
         }
@@ -48934,16 +48934,16 @@ i32 stbtt__isfont(stbtt_uint8* font) {
     if font[0] == 49 && font[1] == 0 && font[2] == 0 && font[3] == 0 {
         return 1;
     }
-    if font[0] == cast(u8, "typ1"[0]) && font[1] == cast(u8, "typ1"[1]) && font[2] == cast(u8, "typ1"[2]) && font[3] == cast(u8, "typ1"[3]) {
+    if cast(i32, font[0]) == cast(i32, "typ1"[0]) && cast(i32, font[1]) == cast(i32, "typ1"[1]) && cast(i32, font[2]) == cast(i32, "typ1"[2]) && cast(i32, font[3]) == cast(i32, "typ1"[3]) {
         return 1;
     }
-    if font[0] == cast(u8, "OTTO"[0]) && font[1] == cast(u8, "OTTO"[1]) && font[2] == cast(u8, "OTTO"[2]) && font[3] == cast(u8, "OTTO"[3]) {
+    if cast(i32, font[0]) == cast(i32, "OTTO"[0]) && cast(i32, font[1]) == cast(i32, "OTTO"[1]) && cast(i32, font[2]) == cast(i32, "OTTO"[2]) && cast(i32, font[3]) == cast(i32, "OTTO"[3]) {
         return 1;
     }
     if font[0] == 0 && font[1] == 1 && font[2] == 0 && font[3] == 0 {
         return 1;
     }
-    if font[0] == cast(u8, "true"[0]) && font[1] == cast(u8, "true"[1]) && font[2] == cast(u8, "true"[2]) && font[3] == cast(u8, "true"[3]) {
+    if cast(i32, font[0]) == cast(i32, "true"[0]) && cast(i32, font[1]) == cast(i32, "true"[1]) && cast(i32, font[2]) == cast(i32, "true"[2]) && cast(i32, font[3]) == cast(i32, "true"[3]) {
         return 1;
     }
     return 0;
@@ -48956,7 +48956,7 @@ stbtt_uint32 stbtt__find_table(stbtt_uint8* data, stbtt_uint32 fontstart, u8* ta
     stbtt_int32 i;
     for i = 0; i < num_tables; ++i {
         stbtt_uint32 loc = tabledir + cast(u32, 16 * i);
-        if (data + loc + 0)[0] == cast(u8, tag[0]) && (data + loc + 0)[1] == cast(u8, tag[1]) && (data + loc + 0)[2] == cast(u8, tag[2]) && (data + loc + 0)[3] == cast(u8, tag[3]) {
+        if cast(i32, (data + loc + 0)[0]) == cast(i32, tag[0]) && cast(i32, (data + loc + 0)[1]) == cast(i32, tag[1]) && cast(i32, (data + loc + 0)[2]) == cast(i32, tag[2]) && cast(i32, (data + loc + 0)[3]) == cast(i32, tag[3]) {
             return ttULONG(data + loc + 8);
         }
     }
@@ -48967,7 +48967,7 @@ i32 stbtt_GetFontOffsetForIndex_internal(u8* font_collection, i32 index) {
     if stbtt__isfont(font_collection) != 0 {
         return index == 0 ? 0 : -1;
     }
-    if font_collection[0] == cast(u8, "ttcf"[0]) && font_collection[1] == cast(u8, "ttcf"[1]) && font_collection[2] == cast(u8, "ttcf"[2]) && font_collection[3] == cast(u8, "ttcf"[3]) {
+    if cast(i32, font_collection[0]) == cast(i32, "ttcf"[0]) && cast(i32, font_collection[1]) == cast(i32, "ttcf"[1]) && cast(i32, font_collection[2]) == cast(i32, "ttcf"[2]) && cast(i32, font_collection[3]) == cast(i32, "ttcf"[3]) {
         if ttULONG(font_collection + 4) == 0x00010000 || ttULONG(font_collection + 4) == 0x00020000 {
             stbtt_int32 n = ttLONG(font_collection + 8);
             if index >= n {
@@ -48983,7 +48983,7 @@ i32 stbtt_GetNumberOfFonts_internal(u8* font_collection) {
     if stbtt__isfont(font_collection) != 0 {
         return 1;
     }
-    if font_collection[0] == cast(u8, "ttcf"[0]) && font_collection[1] == cast(u8, "ttcf"[1]) && font_collection[2] == cast(u8, "ttcf"[2]) && font_collection[3] == cast(u8, "ttcf"[3]) {
+    if cast(i32, font_collection[0]) == cast(i32, "ttcf"[0]) && cast(i32, font_collection[1]) == cast(i32, "ttcf"[1]) && cast(i32, font_collection[2]) == cast(i32, "ttcf"[2]) && cast(i32, font_collection[3]) == cast(i32, "ttcf"[3]) {
         if ttULONG(font_collection + 4) == 0x00010000 || ttULONG(font_collection + 4) == 0x00020000 {
             return ttLONG(font_collection + 8);
         }
@@ -48993,7 +48993,7 @@ i32 stbtt_GetNumberOfFonts_internal(u8* font_collection) {
 
 stbtt__buf stbtt__get_subrs(stbtt__buf cff, stbtt__buf fontdict) {
     stbtt_uint32 subrsoff = 0;
-    stbtt_uint32[2] private_loc = {0, 0};
+    stbtt_uint32[2] private_loc;
     stbtt__buf pdict;
     stbtt__dict_get_ints(&fontdict, 18, 2, private_loc);
     if !private_loc[1] || !private_loc[0] {
@@ -51280,7 +51280,7 @@ i32 stbtt_BakeFontBitmap_internal(u8* data, i32 offset, f32 pixel_height, u8* pi
 }
 
 void stbtt_GetBakedQuad(stbtt_bakedchar* chardata, i32 pw, i32 ph, i32 char_index, f32* xpos, f32* ypos, stbtt_aligned_quad* q, i32 opengl_fillrule) {
-    var d3d_bias = cast(f32, opengl_fillrule != 0 ? 0.0f : -0.5f);
+    f32 d3d_bias = opengl_fillrule != 0 ? 0.0f : -0.5f;
     f32 ipw = 1.0f / cast(f32, pw);
     f32 iph = 1.0f / cast(f32, ph);
     stbtt_bakedchar* b = chardata + char_index;
@@ -51693,8 +51693,8 @@ i32 stbtt__ray_intersect_bezier(f32* orig, f32* ray, f32* q0, f32* q1, f32* q2, 
     f32 a = q0perp - 2.0f * q1perp + q2perp;
     f32 b = q1perp - q0perp;
     f32 c = q0perp - roperp;
-    var s0 = cast(f32, 0.0);
-    var s1 = cast(f32, 0.0);
+    f32 s0 = cast(f32, 0.0);
+    f32 s1 = cast(f32, 0.0);
     i32 num_s = 0;
     if a != 0.0 {
         f32 discr = b * b - a * c;
@@ -53318,7 +53318,7 @@ void ImDrawList__PathArcToFastEx(ImDrawList* self, ImVec2 center, f32 radius, i3
         }
     }
     if a_max_sample >= a_min_sample {
-        for i32 a = a_min_sample; a <= a_max_sample; a += a_step {
+        for i32 a = a_min_sample; a <= a_max_sample; a_step = a_next_step {
             if sample_index >= 48 {
                 sample_index -= 48;
             }
@@ -53326,11 +53326,11 @@ void ImDrawList__PathArcToFastEx(ImDrawList* self, ImVec2 center, f32 radius, i3
             out_ptr.x = center.x + s.x * radius;
             out_ptr.y = center.y + s.y * radius;
             out_ptr++;
+            a += a_step;
             sample_index += a_step;
-            a_step = a_next_step;
         }
     } else {
-        for i32 a = a_min_sample; a >= a_max_sample; a -= a_step {
+        for i32 a = a_min_sample; a >= a_max_sample; a_step = a_next_step {
             if sample_index < 0 {
                 sample_index += 48;
             }
@@ -53338,8 +53338,8 @@ void ImDrawList__PathArcToFastEx(ImDrawList* self, ImVec2 center, f32 radius, i3
             out_ptr.x = center.x + s.x * radius;
             out_ptr.y = center.y + s.y * radius;
             out_ptr++;
+            a -= a_step;
             sample_index -= a_step;
-            a_step = a_next_step;
         }
     }
     if extra_max_sample != 0 {
@@ -53909,31 +53909,31 @@ void ImTriangulator_BuildNodes(ImTriangulator* self, ImVec2* points, i32 points_
 
 void ImTriangulator_BuildReflexes(ImTriangulator* self) {
     ImTriangulatorNode* n1 = self._Nodes;
-    for i32 i = self._TrianglesLeft; i >= 0; i-- {
+    for i32 i = self._TrianglesLeft; i >= 0; n1 = n1.Next {
         if ImTriangleIsClockwise(n1.Prev.Pos, n1.Pos, n1.Next.Pos) != 0 {
-            n1 = n1.Next;
+            i--;
             continue;
         }
         n1.Type = ImTriangulatorNodeType_Reflex;
         ImTriangulatorNodeSpan_push_back(&self._Reflexes, n1);
-        n1 = n1.Next;
+        i--;
     }
 }
 
 void ImTriangulator_BuildEars(ImTriangulator* self) {
     ImTriangulatorNode* n1 = self._Nodes;
-    for i32 i = self._TrianglesLeft; i >= 0; i-- {
+    for i32 i = self._TrianglesLeft; i >= 0; n1 = n1.Next {
         if n1.Type != ImTriangulatorNodeType_Convex {
-            n1 = n1.Next;
+            i--;
             continue;
         }
         if ImTriangulator_IsEar(self, n1.Prev.Index, n1.Index, n1.Next.Index, n1.Prev.Pos, n1.Pos, n1.Next.Pos) == 0 {
-            n1 = n1.Next;
+            i--;
             continue;
         }
         n1.Type = ImTriangulatorNodeType_Ear;
         ImTriangulatorNodeSpan_push_back(&self._Ears, n1);
-        n1 = n1.Next;
+        i--;
     }
 }
 
@@ -53941,9 +53941,9 @@ void ImTriangulator_GetNextTriangle(ImTriangulator* self, u32* out_triangle) {
     if self._Ears.Size == 0 {
         ImTriangulator_FlipNodeList(self);
         ImTriangulatorNode* node = self._Nodes;
-        for i32 i = self._TrianglesLeft; i >= 0; i-- {
+        for i32 i = self._TrianglesLeft; i >= 0; node = node.Next {
             node.Type = ImTriangulatorNodeType_Convex;
-            node = node.Next;
+            i--;
         }
         self._Reflexes.Size = 0;
         ImTriangulator_BuildReflexes(self);
@@ -54899,30 +54899,30 @@ void ImFontAtlasTextureBlockConvert(u8* src_pixels, ImTextureFormat src_fmt, i32
     assert(src_pixels != null && dst_pixels != null);
     if src_fmt == dst_fmt {
         i32 line_sz = w * ImTextureDataGetFormatBytesPerPixel(src_fmt);
-        for i32 ny = h; ny > 0; ny-- {
+        for i32 ny = h; ny > 0; dst_pixels += dst_pitch {
             memcpy(dst_pixels, src_pixels, cast(u64, line_sz));
+            ny--;
             src_pixels += src_pitch;
-            dst_pixels += dst_pitch;
         }
     } else if src_fmt == ImTextureFormat_Alpha8 && dst_fmt == ImTextureFormat_RGBA32 {
-        for i32 ny = h; ny > 0; ny-- {
+        for i32 ny = h; ny > 0; dst_pixels += dst_pitch {
             var src_p = cast(ImU8*, src_pixels);
             var dst_p = cast(ImU32*, cast(void*, dst_pixels));
             for i32 nx = w; nx > 0; nx-- {
                 *dst_p++ = cast(ImU32, cast(u32, *src_p++)) << 24 | cast(ImU32, 255) << 16 | cast(ImU32, 255) << 8 | cast(ImU32, 255) << 0;
             }
+            ny--;
             src_pixels += src_pitch;
-            dst_pixels += dst_pitch;
         }
     } else if src_fmt == ImTextureFormat_RGBA32 && dst_fmt == ImTextureFormat_Alpha8 {
-        for i32 ny = h; ny > 0; ny-- {
+        for i32 ny = h; ny > 0; dst_pixels += dst_pitch {
             var src_p = cast(ImU32*, cast(void*, src_pixels));
             var dst_p = cast(ImU8*, dst_pixels);
             for i32 nx = w; nx > 0; nx-- {
                 *dst_p++ = cast(ImU8, *src_p++ >> 24 & 0xFF);
             }
+            ny--;
             src_pixels += src_pitch;
-            dst_pixels += dst_pitch;
         }
     } else {
         assert(0);
@@ -54941,24 +54941,24 @@ void ImFontAtlasTextureBlockPostProcessMultiply(ImFontAtlasPostProcessData* data
     var pixels = cast(u8*, data.Pixels);
     i32 pitch = data.Pitch;
     if data.Format == ImTextureFormat_Alpha8 {
-        for i32 ny = data.Height; ny > 0; ny-- {
+        for i32 ny = data.Height; ny > 0; pixels += pitch {
             var p = cast(ImU8*, pixels);
-            for i32 nx = data.Width; nx > 0; nx-- {
+            for i32 nx = data.Width; nx > 0; p++ {
                 var v = cast(u32, ImMin(cast(i32, cast(u32, cast(f32, *p) * multiply_factor)), cast(i32, cast(u32, 255))));
                 *p = cast(u8, v);
-                p++;
+                nx--;
             }
-            pixels += pitch;
+            ny--;
         }
     } else if data.Format == ImTextureFormat_RGBA32 {
-        for i32 ny = data.Height; ny > 0; ny-- {
+        for i32 ny = data.Height; ny > 0; pixels += pitch {
             var p = cast(ImU32*, cast(void*, pixels));
-            for i32 nx = data.Width; nx > 0; nx-- {
+            for i32 nx = data.Width; nx > 0; p++ {
                 var a = cast(u32, ImMin(cast(i32, cast(u32, cast(f32, *p >> 24 & 0xFF) * multiply_factor)), cast(i32, cast(u32, 255))));
                 *p = cast(ImU32, a) << 24 | cast(ImU32, *p >> 16 & 0xFF) << 16 | cast(ImU32, *p >> 8 & 0xFF) << 8 | cast(ImU32, *p >> 0 & 0xFF) << 0;
-                p++;
+                nx--;
             }
-            pixels += pitch;
+            ny--;
         }
     } else {
         assert(0);
@@ -54975,9 +54975,9 @@ void ImFontAtlasTextureBlockFill(ImTextureData* dst_tex, i32 dst_x, i32 dst_y, i
     } else {
         for i32 y = 0; y < h; y++ {
             var p = cast(ImU32*, ImTextureData_GetPixelsAt(dst_tex, dst_x, dst_y + y));
-            for i32 x = w; x > 0; x-- {
+            for i32 x = w; x > 0; p++ {
                 *p = col;
-                p++;
+                x--;
             }
         }
     }
@@ -55006,8 +55006,8 @@ void ImTextureDataQueueUpload(ImTextureData* tex, i32 x, i32 y, i32 w, i32 h) {
     assert(tex.Status != ImTextureStatus_WantDestroy && tex.Status != ImTextureStatus_Destroyed);
     assert(x >= 0 && x <= 0xFFFF && y >= 0 && y <= 0xFFFF && w >= 0 && x + w <= 0x10000 && h >= 0 && y + h <= 0x10000);
     var req = ImTextureRect{cast(u16, x), cast(u16, y), cast(u16, w), cast(u16, h)};
-    i32 new_x1 = ImMax(tex.UpdateRect.w == 0 ? 0 : tex.UpdateRect.x + tex.UpdateRect.w, cast(i32, req.x + req.w));
-    i32 new_y1 = ImMax(tex.UpdateRect.h == 0 ? 0 : tex.UpdateRect.y + tex.UpdateRect.h, cast(i32, req.y + req.h));
+    i32 new_x1 = ImMax(cast(i32, tex.UpdateRect.w == 0 ? 0 : tex.UpdateRect.x + tex.UpdateRect.w), cast(i32, req.x + req.w));
+    i32 new_y1 = ImMax(cast(i32, tex.UpdateRect.h == 0 ? 0 : tex.UpdateRect.y + tex.UpdateRect.h), cast(i32, req.y + req.h));
     tex.UpdateRect.x = cast(u16, ImMin(cast(i32, tex.UpdateRect.x), cast(i32, req.x)));
     tex.UpdateRect.y = cast(u16, ImMin(cast(i32, tex.UpdateRect.y), cast(i32, req.y)));
     tex.UpdateRect.w = cast(u16, new_x1 - tex.UpdateRect.x);
@@ -55056,8 +55056,8 @@ ImFont* ImFontAtlas_AddFont(ImFontAtlas* self, ImFontConfig* font_cfg_in) {
     ImFontAtlasBuildUpdatePointers(self);
     if font_cfg.GlyphExcludeRanges != null {
         i32 size = 0;
-        for ImWchar* p = font_cfg.GlyphExcludeRanges; p[0] != 0; p++ {
-            size++;
+        for ImWchar* p = font_cfg.GlyphExcludeRanges; p[0] != 0; size++ {
+            p++;
         }
         assert((size & 1) == 0 && "GlyphExcludeRanges[] size must be multiple of two!");
         assert(size <= 64 && "GlyphExcludeRanges[] size must be small!");
@@ -55502,12 +55502,12 @@ void ImFontAtlasBuildRenderBitmapFromString(ImFontAtlas* atlas, i32 x, i32 y, i3
         case ImTextureFormat_Alpha8: {
             {
                 var out_p = cast(ImU8*, ImTextureData_GetPixelsAt(tex, x, y));
-                for i32 off_y = 0; off_y < h; off_y++ {
+                for i32 off_y = 0; off_y < h; in_str += w {
                     for i32 off_x = 0; off_x < w; off_x++ {
                         out_p[off_x] = cast(ImU8, in_str[off_x] == in_marker_char ? 0xFF : 0x00);
                     }
+                    off_y++;
                     out_p += tex.Width;
-                    in_str += w;
                 }
                 break case;
             }
@@ -55515,12 +55515,12 @@ void ImFontAtlasBuildRenderBitmapFromString(ImFontAtlas* atlas, i32 x, i32 y, i3
         case ImTextureFormat_RGBA32: {
             {
                 var out_p = cast(ImU32*, ImTextureData_GetPixelsAt(tex, x, y));
-                for i32 off_y = 0; off_y < h; off_y++ {
+                for i32 off_y = 0; off_y < h; in_str += w {
                     for i32 off_x = 0; off_x < w; off_x++ {
                         out_p[off_x] = in_str[off_x] == in_marker_char ? cast(ImU32, 255) << 24 | cast(ImU32, 255) << 16 | cast(ImU32, 255) << 8 | cast(ImU32, 255) << 0 : cast(ImU32, 0) << 24 | cast(ImU32, 0) << 16 | cast(ImU32, 0) << 8 | cast(ImU32, 0) << 0;
                     }
+                    off_y++;
                     out_p += tex.Width;
-                    in_str += w;
                 }
                 break case;
             }
@@ -57064,7 +57064,7 @@ void ImTextClassifierSetCharClass(ImU32* bits, u32 codepoint_min, u32 codepoint_
     ignore codepoint_end;
     c -= codepoint_min;
     ImU32 shift = (c & 15) << 1;
-    bits[c >> 4] = bits[c >> 4] & ~(0x03 << shift) | char_class << shift;
+    bits[c >> 4] = bits[c >> 4] & ~(0x03 << shift) | cast(u32, cast(u32, char_class) << shift);
 }
 
 void ImTextClassifierSetCharClassFromStr(ImU32* bits, u32 codepoint_min, u32 codepoint_end, ImWcharClass char_class, u8* s) {
@@ -57701,11 +57701,11 @@ void ImGui_RenderColorRectWithAlphaCheckerboard(ImDrawList* draw_list, ImVec2 p_
         ImU32 col_bg2 = ImGui_GetColorU32(ImAlphaBlendColors(cast(ImU32, 255) << 24 | cast(ImU32, 204) << 16 | cast(ImU32, 204) << 8 | cast(ImU32, 204) << 0, col));
         ImDrawList_AddRectFilled(draw_list, p_min, p_max, col_bg1, rounding, flags);
         i32 yi = 0;
-        for f32 y = p_min.y + grid_off.y; y < p_max.y; y += grid_step {
+        for f32 y = p_min.y + grid_off.y; y < p_max.y; yi++ {
             f32 y1 = ImClamp(y, p_min.y, p_max.y);
             f32 y2 = ImMin(y + grid_step, p_max.y);
             if y2 <= y1 {
-                yi++;
+                y += grid_step;
                 continue;
             }
             for f32 x = p_min.x + grid_off.x + cast(f32, (yi ^ 1) & 1) * grid_step; x < p_max.x; x += grid_step * 2.0f {
@@ -57734,7 +57734,7 @@ void ImGui_RenderColorRectWithAlphaCheckerboard(ImDrawList* draw_list, ImVec2 p_
                 cell_flags = flags == ImDrawFlags_RoundCornersNone || cell_flags == ImDrawFlags_RoundCornersNone ? ImDrawFlags_RoundCornersNone : cell_flags & flags;
                 ImDrawList_AddRectFilled(draw_list, ImVec2{x1, y1}, ImVec2{x2, y2}, col_bg2, rounding, cell_flags);
             }
-            yi++;
+            y += grid_step;
         }
     } else {
         ImDrawList_AddRectFilled(draw_list, p_min, p_max, col, rounding, flags);
@@ -60172,7 +60172,7 @@ bool ImGui_ScrollbarEx(ImRect bb_frame, ImGuiID id, ImGuiAxis axis, ImS64* p_scr
         i32 held_dir = clicked_v_norm < grab_v_norm ? -1 : clicked_v_norm > grab_v_norm + grab_h_norm ? 1 : 0;
         if g.ActiveIdIsJustActivated != 0 {
             bool scroll_to_clicked_location = g.IO.ConfigScrollbarScrollByPage == false || g.IO.KeyShift || held_dir == 0;
-            g.ScrollbarSeekMode = cast(i16, scroll_to_clicked_location != 0 ? 0 : cast(i16, held_dir));
+            g.ScrollbarSeekMode = scroll_to_clicked_location != 0 ? 0 : cast(i16, held_dir);
             g.ScrollbarClickDeltaToGrabCenter = held_dir == 0 && !g.IO.KeyShift ? clicked_v_norm - grab_v_norm - grab_h_norm * 0.5f : 0.0f;
         }
         if g.ScrollbarSeekMode == 0 {
@@ -61784,7 +61784,7 @@ bool ImGui_DragBehaviorT_ImS32_ImS32_float(ImGuiDataType data_type, ImS32* v, f3
         return false;
     }
     ImS32 v_cur = *v;
-    var v_old_ref_for_accum_remainder = 0.0f;
+    f32 v_old_ref_for_accum_remainder = 0.0f;
     f32 logarithmic_zero_epsilon = 0.0f;
     f32 zero_deadzone_halfsize = 0.0f;
     if is_logarithmic != 0 {
@@ -61881,7 +61881,7 @@ bool ImGui_DragBehaviorT_ImU32_ImS32_float(ImGuiDataType data_type, ImU32* v, f3
         return false;
     }
     ImU32 v_cur = *v;
-    var v_old_ref_for_accum_remainder = 0.0f;
+    f32 v_old_ref_for_accum_remainder = 0.0f;
     f32 logarithmic_zero_epsilon = 0.0f;
     f32 zero_deadzone_halfsize = 0.0f;
     if is_logarithmic != 0 {
@@ -61978,7 +61978,7 @@ bool ImGui_DragBehaviorT_ImS64_ImS64_double(ImGuiDataType data_type, ImS64* v, f
         return false;
     }
     ImS64 v_cur = *v;
-    var v_old_ref_for_accum_remainder = cast(f64, 0.0f);
+    f64 v_old_ref_for_accum_remainder = cast(f64, 0.0f);
     f32 logarithmic_zero_epsilon = 0.0f;
     f32 zero_deadzone_halfsize = 0.0f;
     if is_logarithmic != 0 {
@@ -62075,7 +62075,7 @@ bool ImGui_DragBehaviorT_ImU64_ImS64_double(ImGuiDataType data_type, ImU64* v, f
         return false;
     }
     ImU64 v_cur = *v;
-    var v_old_ref_for_accum_remainder = cast(f64, 0.0f);
+    f64 v_old_ref_for_accum_remainder = cast(f64, 0.0f);
     f32 logarithmic_zero_epsilon = 0.0f;
     f32 zero_deadzone_halfsize = 0.0f;
     if is_logarithmic != 0 {
@@ -62172,7 +62172,7 @@ bool ImGui_DragBehaviorT_float_float_float(ImGuiDataType data_type, f32* v, f32 
         return false;
     }
     f32 v_cur = *v;
-    var v_old_ref_for_accum_remainder = 0.0f;
+    f32 v_old_ref_for_accum_remainder = 0.0f;
     f32 logarithmic_zero_epsilon = 0.0f;
     f32 zero_deadzone_halfsize = 0.0f;
     if is_logarithmic != 0 {
@@ -62269,7 +62269,7 @@ bool ImGui_DragBehaviorT_double_double_double(ImGuiDataType data_type, f64* v, f
         return false;
     }
     f64 v_cur = *v;
-    var v_old_ref_for_accum_remainder = cast(f64, 0.0f);
+    f64 v_old_ref_for_accum_remainder = cast(f64, 0.0f);
     f32 logarithmic_zero_epsilon = 0.0f;
     f32 zero_deadzone_halfsize = 0.0f;
     if is_logarithmic != 0 {
@@ -65600,11 +65600,11 @@ void InputTextReconcileUndoState(ImGuiInputTextState* state, u8* old_buf, i32 ol
     }
     i32 old_last_diff = old_length - 1;
     i32 new_last_diff = new_length - 1;
-    for ; old_last_diff >= first_diff && new_last_diff >= first_diff; old_last_diff-- {
+    for ; old_last_diff >= first_diff && new_last_diff >= first_diff; new_last_diff-- {
         if old_buf[old_last_diff] != new_buf[new_last_diff] {
             break;
         }
-        new_last_diff--;
+        old_last_diff--;
     }
     i32 insert_len = new_last_diff - first_diff + 1;
     i32 delete_len = old_last_diff - first_diff + 1;
@@ -65689,7 +65689,7 @@ i32 InputTextLineIndexBuild(ImGuiInputTextFlags flags, ImGuiTextIndex* line_inde
             if size++ <= max_output_buffer_size {
                 ImVector_int_push_back(&line_index.Offsets, cast(i32, cast(i64, s - buf)));
             }
-            s_eol = strchr(s, 10);
+            s_eol = cast(u8*, strchr(s, 10));
             if s_eol != null {
                 continue;
             }
@@ -65850,7 +65850,7 @@ bool ImGui_InputTextEx(u8* label, u8* hint, u8* buf, i32 buf_size, ImVec2 size_a
     bool select_all = false;
     f32 scroll_y = is_multiline != 0 ? draw_window.Scroll.y : FLT_MAX;
     bool init_reload_from_user_buf = state != null && state.WantReloadUserBuf;
-    bool init_changed_specs_multiline = state != null && state.Stb.single_line != cast(u8, !is_multiline);
+    bool init_changed_specs_multiline = state != null && cast(i32, state.Stb.single_line) != cast(i32, !is_multiline);
     bool init_changed_specs_readonly = state != null && (state.Flags ^ flags) & ImGuiInputTextFlags_ReadOnly;
     bool init_make_active = input_requested_by_user || input_requested_by_nav || input_requested_by_reactivate || user_scroll_finish;
     if init_reload_from_user_buf != 0 {
@@ -69140,9 +69140,9 @@ void ImGuiSelectionBasicStorage_ApplyRequests(ImGuiSelectionBasicStorage* self, 
                 if req.Selected != 0 {
                     ImVector_ImGuiStoragePair_reserve(&self._Storage.Data, ms_io.ItemsCount);
                     i32 size_before_amends = self._Storage.Data.Size;
-                    for i32 idx = 0; idx < ms_io.ItemsCount; idx++ {
+                    for i32 idx = 0; idx < ms_io.ItemsCount; self._SelectionOrder++ {
                         ImGuiSelectionBasicStorage_BatchSetItemSelected(self, ImGuiSelectionBasicStorage_GetStorageIdFromIndex(self, idx), req.Selected, size_before_amends, self._SelectionOrder);
-                        self._SelectionOrder++;
+                        idx++;
                     }
                     ImGuiSelectionBasicStorage_BatchFinish(self, req.Selected, size_before_amends);
                 }
@@ -69155,9 +69155,9 @@ void ImGuiSelectionBasicStorage_ApplyRequests(ImGuiSelectionBasicStorage* self, 
                 } else {
                     i32 size_before_amends = self._Storage.Data.Size;
                     i32 selection_order = self._SelectionOrder + (req.RangeDirection < 0 ? selection_changes - 1 : 0);
-                    for i32 idx = cast(i32, req.RangeFirstItem); idx <= cast(i32, req.RangeLastItem); idx++ {
+                    for i32 idx = cast(i32, req.RangeFirstItem); idx <= cast(i32, req.RangeLastItem); selection_order += req.RangeDirection {
                         ImGuiSelectionBasicStorage_BatchSetItemSelected(self, ImGuiSelectionBasicStorage_GetStorageIdFromIndex(self, idx), req.Selected, size_before_amends, selection_order);
-                        selection_order += req.RangeDirection;
+                        idx++;
                     }
                     if req.Selected != 0 {
                         self._SelectionOrder += selection_changes;
@@ -71261,7 +71261,7 @@ ImS32 ImGui_ScaleValueFromRatioT_ImS32_ImS32_float(ImGuiDataType data_type, f32 
     if t >= 1.0f {
         return v_max;
     }
-    var result = cast(ImS32, 0);
+    ImS32 result = cast(ImS32, 0);
     if logarithmic_zero_epsilon > 0.0f {
         f32 v_min_fudged = ImAbs(cast(f32, v_min)) < logarithmic_zero_epsilon ? cast(f32, v_min) < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon : cast(f32, v_min);
         f32 v_max_fudged = ImAbs(cast(f32, v_max)) < logarithmic_zero_epsilon ? cast(f32, v_max) < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon : cast(f32, v_max);
@@ -71373,7 +71373,7 @@ ImU32 ImGui_ScaleValueFromRatioT_ImU32_ImS32_float(ImGuiDataType data_type, f32 
     if t >= 1.0f {
         return v_max;
     }
-    var result = cast(ImU32, 0);
+    ImU32 result = cast(ImU32, 0);
     if logarithmic_zero_epsilon > 0.0f {
         f32 v_min_fudged = ImAbs(cast(f32, v_min)) < logarithmic_zero_epsilon ? cast(f32, v_min) < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon : cast(f32, v_min);
         f32 v_max_fudged = ImAbs(cast(f32, v_max)) < logarithmic_zero_epsilon ? cast(f32, v_max) < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon : cast(f32, v_max);
@@ -71485,7 +71485,7 @@ ImS64 ImGui_ScaleValueFromRatioT_ImS64_ImS64_double(ImGuiDataType data_type, f32
     if t >= 1.0f {
         return v_max;
     }
-    var result = cast(ImS64, 0);
+    ImS64 result = cast(ImS64, 0);
     if logarithmic_zero_epsilon > 0.0f {
         f64 v_min_fudged = ImAbs(cast(f64, v_min)) < logarithmic_zero_epsilon ? cast(f64, cast(f32, v_min) < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon) : cast(f64, v_min);
         f64 v_max_fudged = ImAbs(cast(f64, v_max)) < logarithmic_zero_epsilon ? cast(f64, cast(f32, v_max) < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon) : cast(f64, v_max);
@@ -71597,7 +71597,7 @@ ImU64 ImGui_ScaleValueFromRatioT_ImU64_ImS64_double(ImGuiDataType data_type, f32
     if t >= 1.0f {
         return v_max;
     }
-    var result = cast(ImU64, 0);
+    ImU64 result = cast(ImU64, 0);
     if logarithmic_zero_epsilon > 0.0f {
         f64 v_min_fudged = ImAbs(cast(f64, v_min)) < logarithmic_zero_epsilon ? cast(f64, cast(f32, v_min) < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon) : cast(f64, v_min);
         f64 v_max_fudged = ImAbs(cast(f64, v_max)) < logarithmic_zero_epsilon ? cast(f64, cast(f32, v_max) < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon) : cast(f64, v_max);
@@ -71709,7 +71709,7 @@ f32 ImGui_ScaleValueFromRatioT_float_float_float(ImGuiDataType data_type, f32 t,
     if t >= 1.0f {
         return v_max;
     }
-    var result = cast(f32, 0);
+    f32 result = cast(f32, 0);
     if logarithmic_zero_epsilon > 0.0f {
         f32 v_min_fudged = ImAbs(v_min) < logarithmic_zero_epsilon ? v_min < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon : v_min;
         f32 v_max_fudged = ImAbs(v_max) < logarithmic_zero_epsilon ? v_max < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon : v_max;
@@ -71821,7 +71821,7 @@ f64 ImGui_ScaleValueFromRatioT_double_double_double(ImGuiDataType data_type, f32
     if t >= 1.0f {
         return v_max;
     }
-    var result = cast(f64, 0);
+    f64 result = cast(f64, 0);
     if logarithmic_zero_epsilon > 0.0f {
         f64 v_min_fudged = ImAbs(v_min) < logarithmic_zero_epsilon ? cast(f64, v_min < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon) : v_min;
         f64 v_max_fudged = ImAbs(v_max) < logarithmic_zero_epsilon ? cast(f64, v_max < 0.0f ? -logarithmic_zero_epsilon : logarithmic_zero_epsilon) : v_max;
@@ -74036,7 +74036,7 @@ void ImGui_TableSetupColumn(u8* label, ImGuiTableColumnFlags flags, f32 init_wid
         if !(0 != 0) { break; }
     }
     assert((flags & ImGuiTableColumnFlags_StatusMask_) == 0 && "Illegal to pass StatusMask values to TableSetupColumn()");
-    var name_offset = cast(ImS16, -1);
+    ImS16 name_offset = cast(ImS16, -1);
     if label != null && label[0] != 0 {
         name_offset = cast(ImS16, ImGuiTextBuffer_size(&table.ColumnsNames));
         ImGuiTextBuffer_append(&table.ColumnsNames, label, label + strlen(label) + 1);
@@ -75298,7 +75298,7 @@ void ImGui_TableSortSpecsBuild(ImGuiTable* table) {
     bool dirty = table.IsSortSpecsDirty;
     if dirty != 0 {
         ImGui_TableSortSpecsSanitize(table);
-        ImVector_ImGuiTableColumnSortSpecs_resize(&table.SortSpecsMulti, table.SortSpecsCount <= 1 ? 0 : table.SortSpecsCount);
+        ImVector_ImGuiTableColumnSortSpecs_resize(&table.SortSpecsMulti, cast(i32, table.SortSpecsCount <= 1 ? 0 : table.SortSpecsCount));
         table.SortSpecs.SpecsDirty = true;
         table.IsSortSpecsDirty = false;
     }
@@ -75871,9 +75871,9 @@ private {
 void TableSettingsInit(ImGuiTableSettings* settings, ImGuiID id, i32 columns_count, i32 columns_count_max) {
     ImGuiTableSettings_init(settings);
     ImGuiTableColumnSettings* settings_column = ImGuiTableSettings_GetColumnSettings(settings);
-    for i32 n = 0; n < columns_count_max; n++ {
+    for i32 n = 0; n < columns_count_max; settings_column++ {
         ImGuiTableColumnSettings_init(settings_column);
-        settings_column++;
+        n++;
     }
     settings.ID = id;
     settings.ColumnsCount = cast(ImGuiTableColumnIdx, columns_count);
@@ -75957,7 +75957,7 @@ void ImGui_TableSaveSettings(ImGuiTable* table) {
     ImGuiTableColumnSettings* column_settings = ImGuiTableSettings_GetColumnSettings(settings);
     bool save_ref_scale = false;
     settings.SaveFlags = ImGuiTableFlags_None;
-    for i32 n = 0; n < table.ColumnsCount; n++ {
+    for i32 n = 0; n < table.ColumnsCount; column_settings++ {
         f32 width_or_weight = (column.Flags & ImGuiTableColumnFlags_WidthStretch) != 0 ? column.StretchWeight : column.WidthRequest;
         column_settings.ID = column.ID;
         column_settings.WidthOrWeight = width_or_weight;
@@ -75982,8 +75982,8 @@ void ImGui_TableSaveSettings(ImGuiTable* table) {
         if column.IsUserEnabled != ((column.Flags & ImGuiTableColumnFlags_DefaultHide) == 0) {
             settings.SaveFlags |= ImGuiTableFlags_Hideable;
         }
+        n++;
         column++;
-        column_settings++;
     }
     settings.SaveFlags &= table.Flags;
     settings.RefScale = save_ref_scale != 0 ? table.RefScale : 0.0f;
@@ -76258,10 +76258,10 @@ void TableSettingsHandler_WriteAll(ImGuiContext* ctx, ImGuiSettingsHandler* hand
             ImGuiTextBuffer_appendf(buf, "RefScale=%g\n", settings.RefScale);
         }
         ImGuiTableColumnSettings* column = ImGuiTableSettings_GetColumnSettings(settings);
-        for i32 column_n = 0; column_n < settings.ColumnsCount; column_n++ {
+        for i32 column_n = 0; column_n < settings.ColumnsCount; column++ {
             bool save_column = save_size || save_visible || save_order || save_sort && column.SortOrder != -1;
             if save_column == 0 {
-                column++;
+                column_n++;
                 continue;
             }
             ImGuiTextBuffer_appendf(buf, "Column %-2d", column_n);
@@ -76284,7 +76284,7 @@ void TableSettingsHandler_WriteAll(ImGuiContext* ctx, ImGuiSettingsHandler* hand
                 ImGuiTextBuffer_appendf(buf, " ID=0x%08X", column.ID);
             }
             ImGuiTextBuffer_append(buf, "\n", null);
-            column++;
+            column_n++;
         }
         if g.IO.ConfigIniSettingsSaveLastUsedDate != 0 {
             i32 last_used_date = ImGuiPackedDate_Unpack(&settings.LastUsedDate);

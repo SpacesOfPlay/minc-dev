@@ -5,6 +5,7 @@
 //        (SOF2) Huffman DCT, 8-bit. Grayscale, YCbCr, RGB (Adobe
 //        transform 0), CMYK and YCCK (Adobe inverted). Each component
 //        may be sampled 1x or 2x in each direction. Restart markers.
+//        Sequential frames may code their components in several scans.
 //        Rejected: arithmetic coding, lossless, hierarchical, 12-bit
 //        precision, 4:1:1.
 //        The EXIF orientation is reported in orientation, not applied;
@@ -506,49 +507,87 @@ private i32 jd_decode_block(JBits* b, JHuff* hdc, JHuff* hac, i32* dc_pred, i32*
     return last_nz;
 }
 
-// --- Scan decode (baseline sequential, interleaved) --------------------
+// --- Scan decode (baseline sequential) ---------------------------------
+// One scan over scomp[0..ns-1]. Blocks IDCT straight into the planes, so
+// a frame coded as several scans fills each component's plane in turn.
 
-private bool jd_scan_baseline(JDec* d, i32 scan_pos, i32* out_pos) {
+private bool jd_scan_baseline(JDec* d, i32* scomp, i32 ns, i32 scan_pos, i32* out_pos) {
     JBits b;
     jb_init(&b, d.data, d.len, scan_pos);
 
     i32[64] coef;
     i32 mcu_count = 0;
     i32 rst_idx = 0;
+    for i32 si = 0; si < ns; si++ { d.comp[scomp[si]].dc_pred = 0; }
 
-    for i32 my = 0; my < d.mcuy; my++ {
-        for i32 mx = 0; mx < d.mcux; mx++ {
-            // Restart interval boundary
-            if d.restart_interval > 0 && mcu_count > 0 &&
-               mcu_count % d.restart_interval == 0 {
-                if !jb_restart(&b, rst_idx) { return false; }
-                rst_idx = rst_idx + 1;
-                for i32 ci = 0; ci < d.ncomp; ci++ { d.comp[ci].dc_pred = 0; }
-            }
-            for i32 ci = 0; ci < d.ncomp; ci++ {
-                JComp* c = &d.comp[ci];
-                for i32 v = 0; v < c.vsamp; v++ {
-                    for i32 hh = 0; hh < c.hsamp; hh++ {
-                        i32 last_nz = jd_decode_block(&b, &d.hdc[c.td], &d.hac[c.ta],
-                                                      &c.dc_pred, &coef[0]);
-                        if last_nz < 0 { return false; }
-                        i32 bx = (mx * c.hsamp + hh) * 8;
-                        i32 by = (my * c.vsamp + v) * 8;
-                        jpeg_idct8x8(&coef[0], &d.qt_f[c.tq * 64],
-                                     c.plane + by * c.pw + bx, c.pw, last_nz);
-                    }
+    if ns == 1 {
+        // A one-component scan is non-interleaved (T.81 A.2.2): one
+        // block per MCU, raster order over the valid blocks, whatever
+        // the sampling factors say.
+        JComp* c = &d.comp[scomp[0]];
+        for i32 by = 0; by < c.bhn; by++ {
+            for i32 bx = 0; bx < c.bwn; bx++ {
+                if d.restart_interval > 0 && mcu_count > 0 &&
+                   mcu_count % d.restart_interval == 0 {
+                    if !jb_restart(&b, rst_idx) { return false; }
+                    rst_idx = rst_idx + 1;
+                    c.dc_pred = 0;
                 }
-            }
-            mcu_count = mcu_count + 1;
-            // Strict truncation check: zero-fed bits mean the input ran
-            // out mid-scan (unless we just finished the last MCU).
-            if b.eof && b.marker == 0 &&
-               !(my == d.mcuy - 1 && mx == d.mcux - 1) {
-                return false;
+                i32 last_nz = jd_decode_block(&b, &d.hdc[c.td], &d.hac[c.ta],
+                                              &c.dc_pred, &coef[0]);
+                if last_nz < 0 { return false; }
+                jpeg_idct8x8(&coef[0], &d.qt_f[c.tq * 64],
+                             c.plane + by * 8 * c.pw + bx * 8, c.pw, last_nz);
+                mcu_count = mcu_count + 1;
+                if b.eof && b.marker == 0 &&
+                   !(by == c.bhn - 1 && bx == c.bwn - 1) {
+                    return false;
+                }
             }
         }
     }
-    *out_pos = b.pos;
+    else {
+        for i32 my = 0; my < d.mcuy; my++ {
+            for i32 mx = 0; mx < d.mcux; mx++ {
+                // Restart interval boundary
+                if d.restart_interval > 0 && mcu_count > 0 &&
+                   mcu_count % d.restart_interval == 0 {
+                    if !jb_restart(&b, rst_idx) { return false; }
+                    rst_idx = rst_idx + 1;
+                    for i32 si = 0; si < ns; si++ { d.comp[scomp[si]].dc_pred = 0; }
+                }
+                for i32 si = 0; si < ns; si++ {
+                    JComp* c = &d.comp[scomp[si]];
+                    for i32 v = 0; v < c.vsamp; v++ {
+                        for i32 hh = 0; hh < c.hsamp; hh++ {
+                            i32 last_nz = jd_decode_block(&b, &d.hdc[c.td], &d.hac[c.ta],
+                                                          &c.dc_pred, &coef[0]);
+                            if last_nz < 0 { return false; }
+                            i32 bx = (mx * c.hsamp + hh) * 8;
+                            i32 by = (my * c.vsamp + v) * 8;
+                            jpeg_idct8x8(&coef[0], &d.qt_f[c.tq * 64],
+                                         c.plane + by * c.pw + bx, c.pw, last_nz);
+                        }
+                    }
+                }
+                mcu_count = mcu_count + 1;
+                // Strict truncation check: zero-fed bits mean the input ran
+                // out mid-scan (unless we just finished the last MCU).
+                if b.eof && b.marker == 0 &&
+                   !(my == d.mcuy - 1 && mx == d.mcux - 1) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    // Push the terminating marker back to the caller's parser.
+    if b.marker != 0 {
+        *out_pos = b.pos - 2;
+    }
+    else {
+        *out_pos = b.pos;
+    }
     return true;
 }
 
@@ -1062,6 +1101,8 @@ JpegImage jpeg_decode(u8* data, i64 nbytes) {
     bool scan_done = false;
     bool planes_alloced = false;
     i32 nscans = 0;
+    bool[4] scanned;   // sequential: component's scan decoded
+    for i32 i = 0; i < 4; i++ { scanned[i] = false; }
     i32 pos = 2;
     while !scan_done {
         // Find the next marker (skip fill bytes).
@@ -1077,10 +1118,14 @@ JpegImage jpeg_decode(u8* data, i64 nbytes) {
             // EOI: end of a progressive frame — reconstruct from the
             // accumulated coefficients. Before any scan it's an error.
             if d.frame_type == 194 && nscans > 0 {
+                for i32 i = 0; i < d.ncomp; i++ {
+                    if !d.qpresent[d.comp[i].tq] { return jd_fail(&d, "invalid scan header"); }
+                }
                 jd_finish_progressive(&d);
                 scan_done = true;
                 continue;
             }
+            if nscans > 0 { return jd_fail(&d, "missing scan for a component"); }
             return jd_fail(&d, "missing SOS marker");
         }
         if m == 1 { continue; }              // TEM: standalone
@@ -1152,12 +1197,14 @@ JpegImage jpeg_decode(u8* data, i64 nbytes) {
             if prec != 8 { return jd_fail(&d, "unsupported precision (only 8-bit)"); }
             d.h = cast(i32, jd_read_u16(seg + 1));
             d.w = cast(i32, jd_read_u16(seg + 3));
-            d.ncomp = cast(i32, *(seg + 5));
+            // jd_fail walks comp[0 .. ncomp), so store the count only once it fits.
+            i32 nc = cast(i32, *(seg + 5));
+            if nc != 1 && nc != 3 && nc != 4 { return jd_fail(&d, "unsupported component count"); }
+            d.ncomp = nc;
             if d.w <= 0 || d.h <= 0 { return jd_fail(&d, "invalid image dimensions"); }
             if d.w > 32768 || d.h > 32768 || cast(i64, d.w) * d.h * 4 > 2147483647 {
                 return jd_fail(&d, "image too large");
             }
-            if d.ncomp != 1 && d.ncomp != 3 && d.ncomp != 4 { return jd_fail(&d, "unsupported component count"); }
             if segdata < 6 + d.ncomp * 3 { return jd_fail(&d, "truncated marker segment"); }
             d.hmax = 1;
             d.vmax = 1;
@@ -1207,9 +1254,6 @@ JpegImage jpeg_decode(u8* data, i64 nbytes) {
             if ns < 1 || ns > 4 || segdata < 1 + ns * 2 + 3 {
                 return jd_fail(&d, "invalid scan header");
             }
-            if !progressive && ns != d.ncomp {
-                return jd_fail(&d, "invalid scan header");
-            }
             i32[4] scomp;
             for i32 i = 0; i < ns; i++ {
                 i32 cid = cast(i32, *(seg + 1 + i * 2));
@@ -1220,6 +1264,11 @@ JpegImage jpeg_decode(u8* data, i64 nbytes) {
                     if d.comp[j].id == cid { found = j; break; }
                 }
                 if found < 0 { return jd_fail(&d, "invalid scan header"); }
+                // A sequential frame codes each component in exactly one scan.
+                if !progressive {
+                    if scanned[found] { return jd_fail(&d, "invalid scan header"); }
+                    scanned[found] = true;
+                }
                 scomp[i] = found;
                 d.comp[found].td = tt >> 4;
                 d.comp[found].ta = tt & 15;
@@ -1256,8 +1305,8 @@ JpegImage jpeg_decode(u8* data, i64 nbytes) {
             // scans read raw bits, no Huffman table.)
             for i32 i = 0; i < ns; i++ {
                 JComp* c = &d.comp[scomp[i]];
+                if !d.qpresent[c.tq] { return jd_fail(&d, "invalid scan header"); }
                 if !progressive {
-                    if !d.qpresent[c.tq] { return jd_fail(&d, "invalid scan header"); }
                     if !d.hdc[c.td].present || !d.hac[c.ta].present {
                         return jd_fail(&d, "invalid scan header");
                     }
@@ -1313,10 +1362,14 @@ JpegImage jpeg_decode(u8* data, i64 nbytes) {
 
             i32 after_pos = 0;
             if !progressive {
-                if !jd_scan_baseline(&d, pos + seglen, &after_pos) {
+                if !jd_scan_baseline(&d, &scomp[0], ns, pos + seglen, &after_pos) {
                     return jd_fail(&d, "truncated entropy data");
                 }
+                nscans = nscans + 1;
                 scan_done = true;
+                for i32 i = 0; i < d.ncomp; i++ {
+                    if !scanned[i] { scan_done = false; }
+                }
                 pos = after_pos;
                 continue;
             }
