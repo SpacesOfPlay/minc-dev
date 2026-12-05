@@ -12,7 +12,11 @@ when os(macos) || os(ios) {
     private extern "libSystem.B.dylib" i32 ioctl(i32 fd, u64 req, ...);
     private const u64 _TERM_TIOCGWINSZ = 0x40087468;
 }
-when os(linux) || os(android) {
+when os(linux) {
+    private i32 ioctl(i32 fd, u64 req, void* arg) { return sys_ioctl(fd, cast(i64, req), arg); }
+    private const u64 _TERM_TIOCGWINSZ = 0x5413;
+}
+when os(android) {
     private extern "libc.so.6" i32 ioctl(i32 fd, u64 req, ...);
     private const u64 _TERM_TIOCGWINSZ = 0x5413;
 }

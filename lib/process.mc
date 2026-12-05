@@ -74,6 +74,7 @@ struct ProcResult {
 
 private {
     const i32 _PROC_CHUNK = 4096;        // pipe read buffer
+    const i32 _PROC_PIPE_BYTES = 1048576; // the largest pipe without privilege (Linux pipe-max-size)
     const i32 _PROC_TICK_MS = 1;         // sleep between wait polls
     const i32 _PROC_KILL_GRACE_MS = 2000;
     const i32 _PROC_KILL_EXIT_CODE = 1;
@@ -159,6 +160,10 @@ when os(linux) {
         }
 
         i32 _proc_fork() { return sys_fork(); }
+        // A child that cannot exec ends with the system call: libc's exit
+        // would run the parent's exit handlers there and write its stdio
+        // buffers a second time.
+        void _proc_child_exit(i32 code) { sys_exit_group(code); }
         i32 _proc_chdir(u8* path) { return sys_chdir(path); }
         i32 _proc_kill(i32 pid, i32 sig) { return sys_kill(pid, sig); }
 
@@ -239,6 +244,7 @@ when os(macos) {
             i32 _proc_chdir(u8* path) from "chdir";
             i32 _proc_kill(i32 pid, i32 sig) from "kill";
             i32 _proc_poll(void* fds, u32 nfds, i32 timeout) from "poll";
+            void _proc_child_exit(i32 code) from "_exit";
         }
     }
 }
@@ -537,8 +543,36 @@ ProcResult proc_run(ProcCmd* c) {
                 r.timed_out = true;
             }
         } else {
-            // Drain while waiting.
+            // Drain while waiting. The deadline is tested before every
+            // read: a child that writes faster than the drain never
+            // leaves the pipe empty.
             while true {
+                if c.timeout_ms > 0 {
+                    i64 el = (qpc() - start) * 1000 / freq;
+                    if el >= cast(i64, c.timeout_ms) {
+                        // An exited child keeps its status and what it left
+                        // in the pipe. A process it left holding the pipe
+                        // is not waited for and may still write, so the
+                        // drain stops at one pipe's worth.
+                        if _proc_wait_single(hproc, 0) == _PROC_WAIT_OBJECT_0 {
+                            i32 took = 0;
+                            while took < _PROC_PIPE_BYTES {
+                                i32 left = 0;
+                                if !_proc_peek_pipe(hread, null, 0, null, &left, null) || left <= 0 { break; }
+                                if left > _PROC_CHUNK { left = _PROC_CHUNK; }
+                                i32 got = 0;
+                                if !_proc_read_file(hread, cast(void*, &chunk[0]), left, &got, null) || got <= 0 { break; }
+                                str_buf_add_bytes(&ob, &chunk[0], got);
+                                took = took + got;
+                            }
+                            break;
+                        }
+                        _proc_terminate(hproc, _PROC_KILL_EXIT_CODE);
+                        _proc_wait_single(hproc, _PROC_KILL_GRACE_MS);
+                        r.timed_out = true;
+                        break;
+                    }
+                }
                 i32 avail = 0;
                 if _proc_peek_pipe(hread, null, 0, null, &avail, null) && avail > 0 {
                     i32 want = avail;
@@ -554,15 +588,6 @@ ProcResult proc_run(ProcCmd* c) {
                     i32 left = 0;
                     if _proc_peek_pipe(hread, null, 0, null, &left, null) && left > 0 { continue; }
                     break;
-                }
-                if c.timeout_ms > 0 {
-                    i64 el = (qpc() - start) * 1000 / freq;
-                    if el >= cast(i64, c.timeout_ms) {
-                        _proc_terminate(hproc, _PROC_KILL_EXIT_CODE);
-                        _proc_wait_single(hproc, _PROC_KILL_GRACE_MS);
-                        r.timed_out = true;
-                        break;
-                    }
                 }
                 thread_sleep(_PROC_TICK_MS);
             }
@@ -623,9 +648,9 @@ ProcResult proc_run(ProcCmd* c) {
                 close(cast(i64, infds[0]));
             }
             // A bad cwd is a spawn failure.
-            if cwdp != null && _proc_chdir(cwdp) != 0 { exit(_PROC_EXEC_FAILED); }
+            if cwdp != null && _proc_chdir(cwdp) != 0 { _proc_child_exit(_PROC_EXEC_FAILED); }
             _proc_execvp(argv[0], cast(u8**, &argv[0]));
-            exit(_PROC_EXEC_FAILED);
+            _proc_child_exit(_PROC_EXEC_FAILED);
         }
 
         if pid < 0 {
@@ -660,7 +685,45 @@ ProcResult proc_run(ProcCmd* c) {
         } else {
             // poll, the wait doubles as timeout tick.
             _ProcPollFd pfd = { .fd = fds[0], .events = _PROC_POLLIN };
+            bool exited = false;
             while true {
+                // Tested before every read: a child that writes faster
+                // than the drain never leaves the pipe empty.
+                if c.timeout_ms > 0 {
+                    i64 el = (qpc() - start) * 1000 / freq;
+                    if el >= cast(i64, c.timeout_ms) {
+                        if exited || _proc_waitpid(pid, &status, _PROC_WNOHANG) == pid {
+                            // What the exited child left in the pipe, one
+                            // pipe's worth at most: a process it left
+                            // holding the pipe may still write.
+                            i32 took = 0;
+                            while cap && took < _PROC_PIPE_BYTES {
+                                pfd.revents = 0;
+                                if _proc_poll(cast(void*, &pfd), 1, 0) <= 0 { break; }
+                                i32 g = read(cast(i64, fds[0]), cast(void*, &chunk[0]), _PROC_CHUNK);
+                                if g <= 0 { break; }
+                                str_buf_add_bytes(&ob, &chunk[0], g);
+                                took = took + g;
+                            }
+                            break;
+                        }
+                        _proc_kill(pid, _PROC_SIGKILL);
+                        _proc_waitpid(pid, &status, 0);
+                        r.timed_out = true;
+                        break;
+                    }
+                }
+                if exited {
+                    // What the child wrote before it exited is still in the
+                    // pipe; a process it left holding the pipe open is not
+                    // waited for.
+                    pfd.revents = 0;
+                    if _proc_poll(cast(void*, &pfd), 1, 0) <= 0 { break; }
+                    i32 g = read(cast(i64, fds[0]), cast(void*, &chunk[0]), _PROC_CHUNK);
+                    if g <= 0 { break; }
+                    str_buf_add_bytes(&ob, &chunk[0], g);
+                    continue;
+                }
                 if cap {
                     pfd.revents = 0;
                     if _proc_poll(cast(void*, &pfd), 1, _PROC_POLL_WAIT_MS) > 0 {
@@ -672,24 +735,9 @@ ProcResult proc_run(ProcCmd* c) {
                     }
                 }
                 if _proc_waitpid(pid, &status, _PROC_WNOHANG) == pid {
-                    if cap {
-                        // Anything still buffered outlives the child.
-                        while true {
-                            i32 g = read(cast(i64, fds[0]), cast(void*, &chunk[0]), _PROC_CHUNK);
-                            if g <= 0 { break; }
-                            str_buf_add_bytes(&ob, &chunk[0], g);
-                        }
-                    }
-                    break;
-                }
-                if c.timeout_ms > 0 {
-                    i64 el = (qpc() - start) * 1000 / freq;
-                    if el >= cast(i64, c.timeout_ms) {
-                        _proc_kill(pid, _PROC_SIGKILL);
-                        _proc_waitpid(pid, &status, 0);
-                        r.timed_out = true;
-                        break;
-                    }
+                    if !cap { break; }
+                    exited = true;
+                    continue;
                 }
                 if !cap { thread_sleep(_PROC_TICK_MS); }
             }

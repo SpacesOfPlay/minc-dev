@@ -5,11 +5,11 @@
 // messages on top of net_recv and net_send.
 //
 // The non-blocking API (net_nb_socket, net_poll, net_try_*,
-// net_resolve4) is for event loops. The pollers (net_poller_*, at the
+// net_resolve4, net_resolve6) is for event loops. The pollers (net_poller_*, at the
 // end) report only the sockets that are ready.
 //
 // Windows uses ws2_32.dll and macOS libSystem. Linux uses system calls
-// directly, except in the non-blocking API.
+// directly, and lib/dns.mc for names.
 //
 // Typical server skeleton:
 //
@@ -25,6 +25,8 @@
 //     }
 //     net_close(srv);
 //     net_shutdown();
+
+import dns;
 
 private const u16 NET_AF_INET = 2;
 private const i32 NET_SOCK_STREAM = 1;
@@ -566,6 +568,7 @@ struct NetPollFd {
 // --- Per-platform pieces of the non-blocking API ---------------------
 
 when os(windows) {
+    private const i32 _NET_AF_INET6 = 23;
     private const i32 _NET_FIONBIO = 0x8004667E;
     private const i32 _NET_SO_ERROR = 0x1007;
     private const i32 _NET_WSAEWOULDBLOCK = 10035;
@@ -605,6 +608,7 @@ when os(windows) {
 }
 
 when os(macos) {
+    private const i32 _NET_AF_INET6 = 30;
     private const i32 _NET_SO_ERROR = 0x1007;
     private const i32 _NET_O_NONBLOCK = 0x0004;
     private const i32 _NET_EWOULDBLOCK = 35;
@@ -644,29 +648,22 @@ when os(linux) {
     private const i32 _NET_EINPROGRESS = 115;
     private const i32 _NET_MSG_NOSIGNAL = 0x4000;
 
-    private extern "libc.so.6" {
-        i32 fcntl(i32 fd, i32 cmd, ...);
-        i32 poll(void* fds, u64 nfds, i32 timeout);
-        i32 epoll_create1(i32 flags);
-        i32 epoll_ctl(i32 epfd, i32 op, i32 fd, void* event);
-        i32 epoll_wait(i32 epfd, void* events, i32 maxevents, i32 timeout);
-        i32 shutdown(i32 s, i32 how);
-        i32 getsockopt(i32 fd, i32 level, i32 opt, void* val, i32* len);
-        i32 getaddrinfo(u8* node, u8* service, void* hints, void** res);
-        void freeaddrinfo(void* res);
+    private i32 fcntl(i32 fd, i32 cmd, i32 arg) { return sys_fcntl(fd, cmd, arg); }
+    private i32 poll(void* fds, u64 nfds, i32 timeout) {
+        i64[2] ts;
+        ts[0] = cast(i64, timeout / 1000);
+        ts[1] = cast(i64, timeout % 1000) * 1000000;
+        void* tsp = timeout < 0 ? null : cast(void*, &ts[0]);
+        return sys_ppoll(fds, cast(i64, nfds), tsp, null);
     }
-
-    // glibc addrinfo: ai_addr before ai_canonname, 32-bit ai_addrlen.
-    private struct _NetAddrInfo {
-        i32 ai_flags;
-        i32 ai_family;
-        i32 ai_socktype;
-        i32 ai_protocol;
-        u32 ai_addrlen;
-        u32 _pad;
-        void* ai_addr;
-        u8* ai_canonname;
-        void* ai_next;
+    private i32 epoll_create1(i32 flags) { return sys_epoll_create1(flags); }
+    private i32 epoll_ctl(i32 epfd, i32 op, i32 fd, void* event) { return sys_epoll_ctl(epfd, op, fd, event); }
+    private i32 epoll_wait(i32 epfd, void* events, i32 maxevents, i32 timeout) {
+        return sys_epoll_pwait(epfd, events, maxevents, timeout, null);
+    }
+    private i32 shutdown(i32 s, i32 how) { return sys_shutdown(s, how) < 0 ? -1 : 0; }
+    private i32 getsockopt(i32 fd, i32 level, i32 opt, void* val, i32* len) {
+        return sys_getsockopt(fd, level, opt, val, len);
     }
 
     // The sys_* builtins return the error code negated.
@@ -996,9 +993,14 @@ i32 net_shutdown_write(i64 fd) {
 }
 
 // The first IPv4 address of a host name, in network byte order, or 0.
-// An address such as "10.0.0.1" converts without a lookup.
+// An address such as "10.0.0.1" converts without a lookup. On Linux the
+// name is looked up in /etc/hosts, then over DNS (lib/dns.mc).
 u32 net_resolve4(u8* host) {
-    when os(windows) || os(linux) || os(macos) {
+    when os(linux) {
+        u32 a = 0;
+        if !_net_resolve_linux(host, false, cast(u8*, &a)) { return 0; }
+        return a;
+    } else when os(windows) || os(macos) {
         void* res = null;
         if getaddrinfo(host, null, null, &res) != 0 { return 0; }
         u32 out = 0;
@@ -1019,6 +1021,79 @@ u32 net_resolve4(u8* host) {
         return _net_be.resolve4(host);
     } else {
         return 0;   // this target has no sockets
+    }
+}
+
+// The first IPv6 address of a host name, 16 bytes in `out`. False when
+// it has none. An address such as "2001:db8::1" converts without a
+// lookup; an IPv4 address has no IPv6 one.
+bool net_resolve6(u8* host, u8* out) {
+    when os(linux) {
+        return _net_resolve_linux(host, true, out);
+    } else when os(windows) || os(macos) {
+        _NetAddrInfo hints;
+        memset(&hints, 0, sizeof(_NetAddrInfo));
+        hints.ai_family = _NET_AF_INET6;
+        void* res = null;
+        if getaddrinfo(host, null, &hints, &res) != 0 { return false; }
+        bool found = false;
+        void* cur = res;
+        while cur != null {
+            _NetAddrInfo* ai = cast(_NetAddrInfo*, cur);
+            if ai.ai_family == _NET_AF_INET6 && ai.ai_addr != null {
+                memcpy(out, cast(u8*, ai.ai_addr) + 8, 16);   // sin6_addr
+                found = true;
+                break;
+            }
+            cur = ai.ai_next;
+        }
+        freeaddrinfo(res);
+        return found;
+    } else {
+        return false;
+    }
+}
+
+when os(linux) {
+    private bool _net_is_localhost(u8* h, i32 n) {
+        if n > 0 && h[n - 1] == '.' { n--; }
+        u8* lh = "localhost";
+        if n < 9 { return false; }
+        if n > 9 && h[n - 10] != '.' { return false; }
+        for i32 i = 0; i < 9; i++ {
+            u8 c = h[n - 9 + i];
+            if c >= 'A' && c <= 'Z' { c = cast(u8, c + 32); }
+            if c != lh[i] { return false; }
+        }
+        return true;
+    }
+
+    // A literal address, then /etc/hosts, then "localhost" and its
+    // subdomains as the loopback address (RFC 6761), then DNS.
+    private bool _net_resolve_linux(u8* host, bool v6, u8* out) {
+        i32 n = 0;
+        while host[n] != 0 { n++; }
+        if n == 0 { return false; }
+        u8[16] lit;
+        if dns_parse_ipv4(host, n, &lit[0]) {
+            if v6 { return false; }
+            memcpy(out, &lit[0], 4);
+            return true;
+        }
+        if dns_parse_ipv6(host, n, &lit[0]) {
+            if !v6 { return false; }
+            memcpy(out, &lit[0], 16);
+            return true;
+        }
+        if dns_hosts_find("/etc/hosts", host, n, v6, out) { return true; }
+        if _net_is_localhost(host, n) {
+            memset(out, 0, v6 ? 16 : 4);
+            if v6 { out[15] = 1; } else { out[0] = 127; out[3] = 1; }
+            return true;
+        }
+        DnsConfig c;
+        ignore dns_config_load(&c, "/etc/resolv.conf");
+        return dns_lookup(&c, host, v6 ? DNS_TYPE_AAAA : DNS_TYPE_A, out, 1) > 0;
     }
 }
 

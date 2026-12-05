@@ -25,7 +25,6 @@ when os(windows) {
 when os(linux) {
     extern "libc.so.6" {
         i32 sscanf(u8* s, u8* fmt, ...);
-        i64 clock();
         i32 strncpy_s(u8* dst, i32 dst_size, u8* src, i32 count);
         i32 puts(u8* s);
     }
@@ -91,7 +90,21 @@ when os(windows) {
         return 0;
     }
 } else when os(linux) {
-    extern "libc.so.6" i32 clock_gettime(i32 clk_id, void* tp);
+    i32 clock_gettime(i32 clk_id, void* tp) {
+        return sys_clock_gettime(clk_id, tp) < 0 ? -1 : 0;
+    }
+    i64 time(i64* t) {
+        timespec ts;
+        if clock_gettime(0, &ts) != 0 { return -1; }
+        if t != null { *t = ts.tv_sec; }
+        return ts.tv_sec;
+    }
+    // Process CPU time in microseconds, as glibc's (CLOCKS_PER_SEC 1000000).
+    i64 clock() {
+        timespec ts;
+        if clock_gettime(2, &ts) != 0 { return -1; }
+        return ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+    }
 } else when os(macos) || os(ios) {
     extern "libSystem.B.dylib" i32 clock_gettime(i32 clk_id, void* tp);
 }
@@ -109,7 +122,6 @@ when os(windows) {
 when os(linux) {
     extern "libc.so.6" {
         u64 fwrite(void* p, u64 sz, u64 n, void* f);
-        i64 time(i64* t);
     }
 }
 when os(android) {
@@ -140,8 +152,6 @@ when os(wasm) {
         *(p + 1) = ns % 1000000000;
         return 0;
     }
-    // No blocking sleep in the browser; nanosleep is a no-op.
-    i32 nanosleep(void* req, void* rem) { ignore req; ignore rem; return 0; }
     i64 time(i64* t) {
         i64 s = clock() / 1000000000;
         if t != null { *t = s; }

@@ -70,6 +70,16 @@ float4 bad = float4{1.0f, 2.0f};          // error: takes one value
                                           //        or all of its components
 ```
 
+A component converts to the lane type as an assignment would:
+
+```c
+float4 a = float4{rgb, 1.0};         // ok: 1.0 is exact in f32
+float4 b = float4{rgb, 0.1};         // error: write 0.1f
+float4 c = float4{count, 0, 0, 1};   // error: cast(f32, count)
+f64x2 d = f64x2{x, count};           // ok: f32 and i32 widen to f64
+float4 e = float4{some_int3, 1.0};   // error: a vector keeps its lanes
+```
+
 Matrices require all of their values. These rules are the same inside
 `@shader` functions. A vector literal is identical on the CPU
 and the GPU.
@@ -120,6 +130,12 @@ float4 scaled = a * 3.0f;    // {3, 6, 9, 12}
 float4 neg = -a;             // {-1, -2, -3, -4}
 ```
 
+The broadcast scalar takes the lane type. A float vector takes an
+`f32`, and an integer literal beside it reads as that float (`a * 2`
+is `a * 2.0f`). An `int` vector takes an `i32` or a narrower integer
+that widens to it, and a `uint` vector a `u32` or a narrower unsigned
+integer. Any other scalar is an error; cast it.
+
 `int4`/`uint4` support the integer operators `+ - * & | ^ << >> ~`
 and unary `-`, all compiling to packed 128-bit SIMD. The shift
 count is a uniform scalar; per-lane vector counts are not allowed.
@@ -135,6 +151,26 @@ int4 n = ~v;                   // bitwise NOT
 Integer-vector division scalarizes (SSE2/NEON have no packed integer
 divide): one divide per lane, following scalar integer rules. For an
 unsigned power-of-two divisor use `>>`.
+
+#### Comparison
+
+`==` and `!=` compare two vectors of the same type and give one
+`bool`. `==` holds when every lane is equal by the scalar rule of the
+lane type, so a NaN lane is unequal, even to itself, and `-0.0f`
+equals `0.0f`. `!=` is its negation. `@shader` functions compare the
+same way.
+
+```c
+int2 a = int2{3, 4};
+bool same = a == int2{3, 4};     // true
+bool moved = a != int2{3, 5};    // true
+```
+
+`==` and `!=` work on the 2-, 3- and 4-lane types in the first table
+(`float2` to `uint4`). The SIMD vectors, the 256-bit types and the
+matrices compare lane by lane in user code. Vectors have no ordering:
+`<`, `<=`, `>` and `>=` on them are errors. `cmpgt4` and its family
+give a per-lane mask for `float4`.
 
 
 #### SIMD Vectors (f64x2, i64x2, u64x2)
@@ -223,6 +259,9 @@ cast(u8*, v) + n                // a void* has no element size: cast it before a
 *p-- = expr;                    // write to *p, then p-- (postfix yields old)
 ```
 
+A pointer takes `+` and `-`. The other arithmetic and bit operators
+work on its address as an integer: `cast(i64, p) & 7`.
+
 ### Arrays
 
 ```c
@@ -236,8 +275,10 @@ b = arr;                        // whole-array copy assignment (lengths must mat
 ```
 
 An array converts to a pointer to its first element where a `T*` is
-expected. A ternary with two array arms does the same in a pointer
-context, so the arms may differ in length.
+expected, and `arr + n` is that pointer stepped by `n` elements. A
+ternary with two array arms does the same in a pointer context, so the
+arms may differ in length. An array's address is never null, so an
+array as a condition or compared with `null` is an error.
 
 ```c
 u8[4] small = {1, 2, 3, 4};
@@ -258,6 +299,9 @@ s[1..4]                         // subslice [start, end)
 
 A fixed array has `.len` as well: `i32[4] a; a.len` is the constant 4.
 
+A slice compares through its parts: `s.ptr == t.ptr`, `s.len == 0`.
+`==` and the other comparisons on a whole slice are errors.
+
 An array, slice or pointer can be written through a slice target. This
 writes the elements given, starting at the offset, and leaves
 everything else alone:
@@ -270,10 +314,13 @@ a[1..4] = {7, 8, 9};            // a[1], a[2], a[3]; the rest untouched
 
 An open range takes its length from the initializer. A range with
 both bounds must be filled exactly. Non-literal bounds are left to
-the runtime bounds check. The elements may be of any type, structs,
-unions and vectors included (`ps[0..2] = { P{1, 2}, {3, 4} }`). The
-right-hand side is always a brace list; copy from another array with a
-loop.
+the runtime bounds check, which also traps a start past the end and a
+range whose length differs from the list's (on arrays and slices; a
+pointer has no length to check). The elements may be of any type, structs,
+unions and vectors included (`ps[0..2] = { P{1, 2}, {3, 4} }`). Every
+element is read before the first store, so `a[0..] = {a[1], a[0]}`
+swaps. The right-hand side is always a brace list; copy from another
+array with a loop.
 
 That is different from whole-array assignment, which replaces the array
 and zeroes anything the initializer did not cover:
@@ -908,6 +955,17 @@ continue;
 return expr;
 ```
 
+A condition of `if`, `while`, `for` and `?:`, and an operand of `!`,
+`&&` and `||`, is a `bool`, an integer, a pointer or a function
+pointer. Zero and null are false.
+
+A typed literal may appear in a condition: in `if v == int2{1, 2} { ... }`
+the first braces are the literal and the second the block. The parser
+reads `Name{` there as a literal when `Name` is a type and the braces
+hold no `;` and are followed by an operator or the block's `{`, so a
+value that shares a type's name still ends the condition before its
+block.
+
 A range loop counts an integer of the declared type. A narrow counter
 (`u8`, `i16`, ...) steps at its own width, and a literal end past its
 range is an error, since the counter could never reach it.
@@ -939,6 +997,11 @@ defer {
 Statements inside `defer { ... }` run in source order at scope exit.
 The block as a whole follows the same LIFO order as single-statement
 `defer`s relative to its siblings.
+
+A deferred body names what is in scope at the `defer` statement. A
+later declaration of the same name, in that block or in a block inside
+it, does not rebind it, on whichever exit the body runs:
+`i32 x = 1; defer use(x); { i32 x = 5; return; }` uses 1.
 
 `return`, `break`, and `continue` are rejected inside `defer { }`:
 they would skip later defers. Loops nested inside the deferred body
@@ -1019,15 +1082,15 @@ reproducible when every function it calls is `@strict_float` too.
 
 ### `@must_use` and `ignore`
 
-`@must_use` on a function declaration emits a warning when the
-caller drops its return value:
+`@must_use` on a function declaration makes it an error for a
+caller to drop its return value:
 
 ```c
 @must_use
 i32 try_parse(u8* s) { ... }
 
 i32 main() {
-    try_parse(input);              // warning: result of 'try_parse' is unused
+    try_parse(input);              // error: result of 'try_parse' is unused
     i32 r = try_parse(input);      // OK — assigned
     if try_parse(input) == 0 { }   // OK — used in a condition
     return try_parse(input);       // OK — returned
@@ -1036,9 +1099,9 @@ i32 main() {
 ```
 
 `ignore <expr>;` evaluates the expression for its side effects and
-discards the value. It silences `@must_use` at one call site. The
-warning is also suppressed inside `defer { ... }` (the deferred call
-has no caller to assign to).
+discards the value. It drops a `@must_use` result at one call site.
+A call inside `defer { ... }` may drop it too (the deferred call has
+no caller to assign to).
 
 ### `@inline`
 
@@ -1086,7 +1149,7 @@ when arch(arm64) { ... }
 when arch(wasm32) { ... }
 when defined(DEBUG) { ... }
 
-// Shader backend (d3d11, metal, opengl, opengles, webgpu)
+// Shader backend (d3d11, metal, opengl, opengles, webgpu, form)
 when gpu(opengl) { ... }
 
 // Combine with || and && and !
@@ -1124,15 +1187,15 @@ Available `arch` values: `x64`, `arm64`, `wasm32`.
 ### Compiler version
 
 ```c
-@minc_min_version "0.9.19"      // refuse to compile with anything older
+@minc_min_version "0.10.1"      // refuse to compile with anything older
 
-when MINC_VERSION >= 9018 { ... }   // gate on the running compiler
+when MINC_VERSION >= 10001 { ... }  // gate on the running compiler
 ```
 
 `@minc_min_version` : the oldest compiler that can build the file.
 
 `MINC_VERSION` encoded as `major*1000000 + minor*1000 + patch`.
-0.9.18 is `9018`, 1.0.0 would be `1000000`.
+0.10.1 is `10001`, 1.0.0 would be `1000000`.
 
 ## Expressions
 
@@ -1153,6 +1216,10 @@ when MINC_VERSION >= 9018 { ... }   // gate on the running compiler
 | Deref      | `*expr`                                                        |
 | Member     | `expr.field`                                                   |
 | Index      | `expr[index]`                                                  |
+
+A `bool` beside an integer counts as 0 or 1 (`n += x == 3`). Two
+`bool`s take `& | ^` and give a `bool`; the arithmetic operators and
+shifts on two `bool`s are errors.
 
 ### Evaluation order
 
@@ -1206,6 +1273,9 @@ add(3, b: 4)                  // mixed positional + named
 | Same-width reinterpret: `i32`↔`u32`, `i64`↔`u64`, … | Implicit on assignment only; bits unchanged (`-1` ↔ `4294967295`) |
 | Signed → wider unsigned: `i8`/`i16`/`i32` → a wider `u…` | Implicit on assignment only; sign-extends, bit-identical to `cast()` |
 | Anything lossy: narrowing, `i64`→`f64`, float→int, ptr↔int | Explicit `cast()` required |
+| A float literal → `f32` or `f16`, on assignment | Implicit when the value is exact there (`0.5`); `0.1` needs `0.1f` |
+| Vector ↔ vector of the same size (`int4`↔`float4`, `i8x32`↔`i32x8`) | Explicit `cast()`; reinterprets the bytes |
+| Vector ↔ scalar, pointer or a vector of another size | Error; read a lane or build the vector |
 
 "On assignment" means places with a target type: init, return,
 argument passing, store. **In an expression there is no target width
@@ -1335,6 +1405,9 @@ void swap<T>(T* a, T* b) { T tmp = *a; *a = *b; *b = tmp; }
 
 // Type inference from arguments
 swap(&a, &b);              // infers T from pointer type
+i32[4] counts = { 3, 9, 2, 7 };
+largest(counts);           // T largest<T>([]T xs): T = i32 from the array,
+                           // which is passed as a slice of all of it
 
 // Explicit type argument (turbofish syntax)
 identity<i64>(42);         // forces T = i64
@@ -1390,9 +1463,11 @@ struct NumBox<T: Numeric> { T val; }
 For the narrow integer types the arithmetic promotes to 32 bits like
 everywhere else, so a body that returns `T` writes `cast(T, a + b)`.
 
-Calling a constrained function with the wrong type is a compile error:
+Calling a constrained function with the wrong type is a compile error
+at the call, whether the type was written or inferred:
 ```c
-add<str>("a", "b");  // error: str does not satisfy Numeric
+add<str>("a", "b");  // error: type 'str' does not satisfy constraint
+                     // 'Numeric' for type parameter 'T' of 'add'
 ```
 
 ## Modules
@@ -1953,15 +2028,18 @@ resolve to the library overloads.
 #### int8 dot-accumulate (128-bit)
 
 `i8x16` is a 16-lane signed-byte vector. `dot_acc_i8` is a widening
-dot-accumulate: each of the four i32 lanes of `acc` gets the sum of
-four i8×i8 products added in, accumulating into the first argument.
-It is exact over i8 inputs (no saturation).
+dot-accumulate: it returns `acc` with the sum of four i8×i8 products
+added to each of its four i32 lanes, and leaves `acc` as it was.
+`acc = dot_acc_i8(acc, a, b)` adds into `acc`, and the statement
+`dot_acc_i8(acc, a, b);` is that assignment with `acc` evaluated once,
+so its first argument is assignable. `ignore dot_acc_i8(acc, a, b);`
+drops the sum. It is exact over i8 inputs (no saturation).
 
 | Function                              | Returns  | Notes                |
 |---------------------------------------|----------|----------------------|
 | `i8x16_load(i8*)`                     | `i8x16`  | 16×i8, one 16-byte load |
 | `i8x16_store(i8*, i8x16)`             | `void`   | matching store       |
-| `dot_acc_i8(int4 acc, i8x16, i8x16)`  | `int4`   | RMW; += four i8×i8 products per lane |
+| `dot_acc_i8(int4 acc, i8x16, i8x16)`  | `int4`   | `acc` + four i8×i8 products per lane |
 
 ```c
 int4 acc;
@@ -2071,9 +2149,13 @@ lowerings.
 The 256-bit `f32x8` / `i32x8` / `i8x32` intrinsics. Under the
 `-avx2` targets each maps to one AVX2 instruction or a small fixed
 sequence; on other x64 targets they lower to two 128-bit ops, and to
-scalar code on ARM64 and wasm. `f32x8_fma` accumulates into its first
-argument. An `-avx2` build checks CPUID once at the top of `main` (or
-`sokol_main`) and exits with a message on a part without AVX2; on
+scalar code on ARM64 and wasm. `f32x8_fma` and `dot_acc_i8` return
+their first argument plus the products and leave it as it was.
+`acc = f32x8_fma(acc, a, b)` adds into `acc` where it lives, and the
+statement `f32x8_fma(acc, a, b);` is that assignment with `acc`
+evaluated once, so its first argument is assignable. An `-avx2` build
+checks CPUID once at the top of `main` (or `sokol_main`) and exits
+with a message on a part without AVX2; on
 `uefi-x64-avx2` the check sits in `main` and reports through the
 runtime contract's `__minc_write` and `__minc_exit`. An image that
 enters at `efi_main` alone carries no check.
@@ -2104,11 +2186,11 @@ enters at `efi_main` alone carries no check.
 | `f32x8_lane4_K(f32x8)`                     | `f32x8`  | broadcast lane K (K=0..3) of each 128-bit half |
 | `i32x8_to_f32x8(i32x8)`                    | `f32x8`  | per-lane signed int→float      |
 | `f32x8_to_i32x8(f32x8)`                    | `i32x8`  | per-lane float→int, round half-to-even |
-| `f32x8_fma(f32x8 acc, f32x8, f32x8)`       | `f32x8`  | RMW; `acc + a*b` per lane      |
+| `f32x8_fma(f32x8 acc, f32x8, f32x8)`       | `f32x8`  | `acc + a*b` per lane           |
 | `sum8(f32x8)`                              | `f32`    | horizontal sum of 8 lanes      |
 | `sum8(i32x8)`                              | `i32`    | horizontal sum of 8 lanes      |
 | `dot_i8x32(i8x32, i8x32)`                  | `i32x8`  | widening dot; operands in [-127,127] |
-| `dot_acc_i8(i32x8 acc, i8x32, i8x32)`      | `i32x8`  | RMW; widening dot over 32 lanes|
+| `dot_acc_i8(i32x8 acc, i8x32, i8x32)`      | `i32x8`  | `acc` + widening dot over 32 lanes |
 
 ```c
 f32x8 acc = f32x8_splat(0.0f);
@@ -2130,11 +2212,33 @@ lane-wise. The same holds for the four lanes of the `i8x16` form.
 void thread_create(Thread* t, fn(void*): void entry, void* arg)
 void thread_join(Thread* t)
 void thread_sleep(i32 ms)
+void thread_yield()
 void mutex_init(void* m)
 void mutex_lock(void* m)
 void mutex_unlock(void* m)
 void mutex_destroy(void* m)
 ```
+
+The entry returns nothing, and the thread the OS sees ends with exit
+code 0 on Windows and a null result under pthreads: `thread_create`
+starts it on a runtime function that calls the entry. A function that
+returns nothing leaves the return register undefined, as the C calling
+conventions do. An OS call that wants a result from its callback, in
+an `extern` of your own, takes a function that returns one.
+
+On Linux a `thread_create` thread is the runtime's own `clone` thread,
+also in a program that links libc, and it has no libc thread state. A
+thread that calls a C library is made with `pthread_thread_create` from
+`lib/pthread.mc`. A `thread_create` entry whose calls reach a library
+function is a compile error:
+
+```
+error: thread 'worker' calls 'malloc' (libc.so.6); a thread that runs library code is made with pthread_thread_create (import pthread)
+```
+
+The check follows direct calls; a call through a function pointer is
+the program's responsibility. `exit()` on such a thread ends the process
+without libc's exit handlers, which run when the main thread exits.
 
 ## Standard library
 
@@ -2152,6 +2256,8 @@ Include with `#include` or `import`:
 | **Thread pool** | `lib/thread_pool.mc` | Persistent worker pool: `parallel_for` and `parallel_for_chunk`; idle workers block |
 | **Atomic**  | `lib/atomic.mc`  | Atomic load/store/CAS/RMW with `MemOrder` (relaxed → seq_cst)    |
 | **Fiber**   | `lib/fiber.mc`   | Cooperative coroutines (fiber_create, fiber_switch, fiber_yield) |
+| **Net**     | `lib/net.mc`     | TCP sockets, blocking and non-blocking, pollers, `net_resolve4` / `net_resolve6` |
+| **DNS**     | `lib/dns.mc`     | DNS stub resolver (A, AAAA; /etc/hosts, resolv.conf) behind the net lookups on Linux |
 | **Linear**  | `lib/linear.mc`  | Vector/matrix/quaternion math (dot, cross, normalize, perspective, look_at, quaternions) |
 | **Inflate** | `lib/inflate.mc` | DEFLATE decompressor (RFC 1951)                                  |
 | **Deflate** | `lib/deflate.mc` | DEFLATE compressor (RFC 1951; fixed-Huffman + LZ77)              |
@@ -2492,6 +2598,45 @@ minc app.mc --link helper.o -o app
 minc app.mc --link libhelper.dylib -o app
 ```
 
+A linked object reaches the program's globals and the other objects'
+globals by name, in any `--link` order, and its sections keep the
+alignment they ask for. An object with static constructors
+(`__attribute__((constructor))`, C++ static initializers) is refused:
+nothing would run them.
+
+On Linux and Android a name the object uses and no object or the
+program defines comes from a shared library the program names:
+
+```c
+@link "libc.so.6"               // printf, malloc, strlen ...
+@link "libm.so.6"               // sin, cos ...
+```
+
+A bare library name in `@link` or `--link` (`lib`, a name, `.so`, an
+optional version) is recorded for the loader by name; no file is read,
+so it works when cross-compiling. An `extern "libc.so.6"` declaration
+names the library as well. On Linux a program that names a library
+starts and exits through libc, so the object's buffered output is
+written and its exit handlers run. When nothing names one, the link
+stops at the first such name:
+
+```
+error: helper.o: 'printf' is defined nowhere; link its library, e.g. @link "libc.so.6"
+```
+
+The names a C compiler adds on its own come from libc too: gcc's
+stack protector calls `__stack_chk_fail` and its fortify level turns
+`printf` into `__printf_chk`. An object built with
+`-fno-stack-protector` and without `_FORTIFY_SOURCE` that calls no
+library needs none, and leaves the image static.
+
+An object's data may hold a library function's address, as a table of
+allocator hooks does (`{ malloc, free }`): the address is the program's
+stub for that function, which calls it. On macOS the name binds to
+libSystem. A weak reference that nothing in the program or its objects
+defines has address zero, as in a static link, so an object that tests
+it before the call skips the call.
+
 ### Exposing minc functions to C
 
 A minc function registered as a callback in a C library, installed as an
@@ -2574,8 +2719,12 @@ void my_compute(@storage(rgba8) RWTexture2D img, @uniform f32 scale) {
 
 Shader functions don't generate native code; they compile to GPU shader source
 text. The compiler auto-generates a `funcname_shader` global (of type `ShaderMeta`)
-for each `@shader` function. The first field of the VS output struct is treated as
-the clip-space position (`gl_Position` / `SV_Position`).
+for each `@shader` function. A vertex shader returns a struct whose first field is
+the `float4` clip-space position (`gl_Position` / `SV_Position`); any other return
+type is a compile error. `*` on a matrix and a matrix or vector is the
+linear-algebra product, the same as `mul`. A fragment shader takes its varyings as
+the vertex output struct, or as plain parameters named and ordered like the
+struct's fields after the position.
 
 `Texture2D`, `Texture3D`, `Texture2DArray`, `TextureCube`, `Texture2DMS`,
 `RWTexture2D`, and
@@ -2657,7 +2806,7 @@ struct VSOut {
 ```
 
 The backend defaults from the build target and `@gpu` overrides it.
-Values: `d3d11`, `metal`, `opengl`, `opengles`, `webgpu`.
+Values: `d3d11`, `metal`, `opengl`, `opengles`, `webgpu`, `form`.
 
 ### Depth and unfilterable sampling
 
@@ -2986,6 +3135,13 @@ Override with `@gpu "target"` at file scope (before shader functions):
 `@gpu "webgpu"`. WebGPU has no `--target` of its own; the pragma is how a build
 selects WGSL.
 
+`@gpu "form"` is experimental. It emits a hardware-neutral binary form
+instead of shader text, which the minc-kernel operating system checks and
+compiles for its GPU. It is the default on the uefi targets. The form
+covers a subset of the shader language, and a feature outside it is a
+compile error that names the feature. `minc shaders` prints a form as
+readable text.
+
 ## Build commands
 
 ```
@@ -3009,10 +3165,11 @@ any program that includes it automatically links the specified file.
 
 ```c
 @link "c_code.obj"              // link external object file
+@link "libc.so.6"               // Linux: link a shared library by name
 @gui                            // set PE subsystem to GUI (no console)
 @unchecked                      // disable bounds checking
 @define "SG_D3D11"              // define compile-time flag (for when defined())
-@must_use i32 try_parse(...)    // warn when caller discards the result
+@must_use i32 try_parse(...)    // error when a caller discards the result
 ```
 
 Tags are typically placed in library files:
@@ -3062,26 +3219,56 @@ minc [build|run] [debug] <input.mc> [options]
 
 -o FILE                 Output filename (default: derived from input)
 -g                      Emit debug info (DWARF); no codegen change (doesn't add -Og)
--Og                     Debug-friendly codegen: -Os + locals/params in stack slots
+-Og                     Debug-friendly codegen: -Os + locals/params in stack slots,
+                        calls kept (only @inline functions are inlined), and a
+                        trap call per bounds check, so a backtrace has its line
 -Os                     optimize for size (skip code-expanding passes)
 --target <t>            Cross-compile (see target table below)
---link <file>           Link external object file (also available as @link tag)
+--link <file>           Link external object file (also available as @link tag);
+                        on Linux a bare library name ("libc.so.6") links that library
 --shared                Emit shared library (.dll / .so / .dylib) exporting the `export` functions
+--entitlements <plist>  Embed entitlements in the macOS code signature
 --gui                   Set PE subsystem to GUI (also available as @gui tag)
 --def <file.def>        Load additional .def file for DLL mapping (Windows)
 --unchecked             Disable bounds checking
+--bounds-loc            Include the source line in bounds-check failure messages
+                        (a trap call per check; a backtrace has the line too)
+--threads               wasm: shared memory and real atomics (the module imports env.memory)
 --no-dce                Keep all top-level functions (disable dead code elimination)
+--error-limit N         Stop after N type errors (default 10; 0 = unlimited)
 --hash                  Print the output's SHA-256 (a `hash` record under --agent=json)
 --deps <file>           Write the source files the compile read, one per line
 --track-alloc           Count allocations and report what is live at exit (see "Leak check")
+-j N                    Optimize on N threads (default one per core, up to 8); the output is the same at any N
+--inline-report         Per function: inlined and by which rule, or the reason it was not
+--capture-report        Per function: the pointer parameters it does not capture or does not write
 -DFLAG                  Define compile-time flag
 -DFLAG=value            Define with value
+--no-browser            run --target wasm: do not open the browser
 --no-color              Disable colored diagnostics
 --color                 Keep colour and source excerpts when stderr is not a terminal
 --agent                 Agent mode: one line per diagnostic; sets MINC_AGENT=1 for child processes
+--agent=json            Agent mode with one JSON record per line where a command has them
 --list-builtins         List built-in Windows API symbols
 --version               Print compiler version
 ```
+
+`minc run --shader-live app.mc` runs the program and watches its
+sources: an edited `@shader` function is translated again and sent to
+the running program.
+
+`--inline-report` prints one line per function the inliner looked at:
+
+```
+inline report:
+  clampi   inlined at 1 site, +17 insts, via micro  [1 site, saves call only]
+  work     inlined at 1 site, +52 insts, via few-caller, round 1 refused: body too long [52 insts, 27 vregs, 0 slots, 7 labels]  [1 site, saves call only]
+```
+
+A refused function names the reason (a call it makes, a body too long,
+too many values) and how many call sites the refusal keeps as calls.
+At `-Og` only an `@inline` function is inlined; the others report
+`refused: -Og keeps every call but an @inline one`.
 
 Standard Windows API symbols (kernel32, user32, gdi32, ucrtbase, d3d11, ole32,
 shell32) are built into the compiler; no `--def` flags needed for common APIs.
@@ -3111,7 +3298,7 @@ repair on its line:
 
 ```
 app.mc:3:9: error: initializer type mismatch [fix: wrap 3:13-14 in cast(i32, ...)]
-app.mc:4:5: warning: result of 'f' is unused; wrap in 'ignore ...;' to silence [fix: insert "ignore " at 4:5]
+app.mc:4:5: error: result of 'f' is unused (use 'ignore') [fix: insert "ignore " at 4:5]
 app.mc:2:9: warning: unused variable 'x' [fix: delete line 2]
 ```
 
@@ -3126,7 +3313,8 @@ write to stderr is one JSON object. A diagnostic is
 
 `kind` is `error`, `warning` or `note`. `code` is present where the
 compiler classifies the diagnostic: `type-mismatch`, `sign-mismatch`,
-`unused-variable`, `must-use`, `unreachable`, `syntax`. `fix` is present
+`unused-variable`, `must-use`, `unreachable`, `constraint`, `syntax`.
+`fix` is present
 for the mechanical repairs: `wrap` puts `before` and `after` around the
 expression at `line:col` (`end_col` is one past the span when the
 expression is a single identifier), `insert` puts `text` at `line:col`,
@@ -3148,9 +3336,12 @@ exit status. When the program dies of a fault, `minc run` names it:
 crash: access violation (minc debug app.mc shows where)
 ```
 
-`--timeout N` kills the program after N seconds with exit status 124.
-`--memory N` caps it at N MB (a job object on Windows, `RLIMIT_AS`
-elsewhere). In agent mode the run ends with a summary line:
+`--timeout N` kills the program after N seconds with exit status 124
+(`error: timed out after N s`). `--memory N` caps it at N MB (a job
+object on Windows, `RLIMIT_AS` on Linux, the footprint polled on
+macOS). `minc run` in a project directory without a `build.mc` runs the
+program it builds the same way, limits, fault name and summary
+included. In agent mode the run ends with a summary line:
 
 ```
 run: exit 3 in 0.039 s, peak 3592 KB
@@ -3228,16 +3419,52 @@ one for the exit:
 ```
 
 `pc` is the faulting instruction's address. A frame's `file` is the
-source path as the compiler was given it. An inlined function reports
-under its caller's name with its own line. The same batch mode is
+source path as the compiler was given it. The same batch mode is
 `minc-dbg --batch [--json] <exe>` on any binary built with `-g`.
+
+`-Og` keeps every call but one to an `@inline` function, so each
+function has its frame. Where a body was inlined (an `@inline`
+function, or any small one in an optimized `-g` build) the frame is
+named by the function the line is in, then by the function whose code
+holds it:
+
+```
+crash: access violation at 0x40118c
+  #0  first at list.mc:4 (inlined into main)
+```
+
+In the record that frame is
+`{"fn":"first","inlined_into":"main","file":"list.mc","line":4}`. When
+one inlined body sits inside another, `fn` is the innermost.
+
+A failed bounds check stops in `__bounds_trap`, and the frame under it
+is the check. At `-Og` (so under `minc debug`) and with `--bounds-loc`
+every check has a trap call of its own and the frame has the line of
+the check that failed. At the other levels the checks of a function
+share one call, which keeps the code smaller: the frame names the
+function and says so where the line would be, and the record has
+`"bounds_check":true` and no `line`:
+
+```
+crash: abort at 0x40102b
+  #0  __bounds_trap
+  #1  pair at pair.mc [bounds check: line not recorded, -Og or --bounds-loc records it]
+  #2  main at pair.mc:21
+```
 
 ### Profiling a program: `minc profile`
 
-`minc profile app.mc [--seconds N] [-- args]` builds with `-g` (no
-codegen change) and runs the program with its instruction pointer
-sampled about a thousand times a second. When the program exits, or
-after N seconds, the functions are listed by share, most first:
+`minc profile app.mc [--seconds N] [--rate N] [-- args]` builds with
+`-g` (no codegen change) and runs the program with its instruction
+pointer sampled up to a thousand times a second, or up to N times with
+`--rate N` (250 to 2000). The samples fall at random times, half to
+one and a half of the mean spacing apart (0.5 to 1.5 ms at the
+default), so a program that does its work on a fixed period (a frame
+loop, a timer) is sampled at every phase of it. On Windows the sampler
+spins on the clock for the last part of each wait, which takes about a
+fifth of one core at the default rate, a tenth at 500, a sixteenth at
+250 and half a core at 2000. When the program exits, or after N
+seconds, the functions are listed by share, most first:
 
 ```
 samples: 1095
@@ -3253,9 +3480,65 @@ Time in system code (the allocator, file reads) is listed as
 {"kind":"profile","samples":1095,"ms":1674,"exit":0,"functions":[{"fn":"quick_sort","samples":867,"pct":79.1},{"fn":"insertion_sort","samples":201,"pct":18.3},{"fn":"main","samples":27,"pct":2.4}]}
 ```
 
-The sampler is `minc-dbg --profile [--json] [--seconds N] <exe>` on
+A function that was inlined has a row of its own, `mix (inlined)`,
+with the samples on its lines wherever its body was put, and
+`"inlined":true` in the record. The function whose code holds the body
+keeps the samples on its own lines.
+
+`--lines <fn>` adds one function's samples by source line: the samples
+in its code, or for an inlined function the samples on its lines. A
+body inlined into `<fn>` stands at its own file and line, so the lines
+of a loop show which statement the time goes to:
+
+```
+lines of main: 1173 samples
+ 80.9%     950  sortp.mc:11
+ 10.1%     119  sortp.mc:2
+  6.3%      74  sortp.mc:3
+  2.5%      30  sortp.mc:10
+```
+
+Under `--agent=json` the record gains `lines_fn`, `lines_samples` and
+`lines` (`file`, `line`, `samples`, `pct`).
+
+The sampler is `minc-dbg --profile [--json] [--seconds N] [--rate N] <exe>` on
 any binary built with `-g`; a binary without line tables reports every
 sample as outside. Only the main thread is sampled.
+
+### Reading the generated code: `minc asm`
+
+`minc asm app.mc <fn> [<fn>...]` builds with `-g` and lists the
+instructions of each function named, with `.Ln` labels on branch
+targets, callee names and the source line each run of instructions
+came from. `--all` lists every function. Other flags reach the compile
+(`-Os`, `-Og`, `--target linux-arm64`), and the listing only reads the
+output file, so any native target lists from any host:
+
+```
+inc_local  idx.mc:4  0x401140..0x401163  35 bytes  13 insts
+  ; idx.mc:4
+  0x401140  55                     push rbp
+  0x401141  49 89 cb               mov r11, rcx
+  0x401144  49 89 d2               mov r10, rdx
+  0x401147  4c 89 c5               mov rbp, r8
+  0x40114a  49 21 ea               and r10, rbp
+  ...
+```
+
+x64 is in Intel syntax. `-g` leaves the code as it ships, so the
+listing is what a plain build runs. Instructions from an inlined body
+are marked with its function, `; idx.mc:9  in clampi`. A function that
+was inlined at every call site has no code of its own, and the command
+names the functions that hold its body:
+
+```
+error: clampi has no code of its own: it is inlined into work (rows marked `in clampi` in their listings)
+```
+
+Under `--agent=json` each function is one `disasm` record with its
+address range and, per instruction, `va`, `bytes`, `text`, `raw` (a
+branch target as an address) and `line`; an instruction of an inlined
+body also has `inlined` (its function) and `file`.
 
 ### Running the tests: `minc test`
 
@@ -3399,9 +3682,10 @@ The project is the client's first root when the client offers the MCP
 `roots` capability (the server asks `roots/list` after the handshake
 and again when the list changes), else the working directory the
 server was started in. `--root <dir>` pins it. The server runs in
-`minc-lsp` beside the compiler. The first call indexes the project;
-later calls re-index only the files whose modification time or size
-changed. A root change drops the index and scans the new one.
+`minc-lsp` beside the compiler. It indexes the project before it
+answers `initialize`; later calls re-index only the files whose
+modification time or size changed. A root change drops the index and
+scans the new one. A relative file in a call is read from the root.
 
 | tool | arguments | result |
 |---|---|---|
@@ -3409,14 +3693,16 @@ changed. A root change drops the index and scans the new one.
 | `compile` | `file`, `output`, `flags`, `hash` | the diagnostic records, with codes and fixes, then the summary or output record; `hash` adds the `hash` record |
 | `run` | `file`, `args`, `timeout`, `memory`, `flags` | the program's output, then the `run` record |
 | `debug` | `file`, `args` | `minc debug --batch`: the `crash` record with the backtrace, then the `run` record |
-| `profile` | `file`, `args`, `seconds` | `minc profile`: the `profile` record, functions by share |
+| `profile` | `file`, `args`, `seconds`, `rate`, `lines` | `minc profile`: the `profile` record, functions by share; `lines` names a function to break down by source line |
+| `asm` | `file`, `functions`, `all`, `flags` | `minc asm`: one `disasm` record per function |
+| `inline` | `file`, `functions`, `all`, `flags` | the `--inline-report` line of each function named: inlined and by which rule, or refused and why |
 | `test` | `scope`, `flags` | one record per test and the results record; `--filter`, `--changed`, `--timeout` go in `flags` |
 
 Every result is one text block. `isError` is set when the command's
 exit status was nonzero: for `compile` that means diagnostics, for
-`run` that the program failed or crashed. `compile`, `run`, `debug`
-and `profile` act on the file they name even in a project with a
-`build.mc`; `test` is the project's. The same server is
+`run` that the program failed or crashed. `compile`, `run`, `debug`,
+`profile`, `asm` and `inline` act on the file they name even in a
+project with a `build.mc`; `test` is the project's. The same server is
 `minc-lsp --agent [--root <dir>] [--minc-exe <path>] [--target <t>]`
 on its own.
 
@@ -3690,7 +3976,16 @@ Float arithmetic does not trap. Overflow produces `±inf`, underflow
 produces subnormals or 0.
 
 `f32` literals end with `f`: `0.5f`, `1.5e-10f`. Without the
-suffix, the literal is `f64`.
+suffix, the literal is `f64`. Written as a literal, it takes an `f32`
+place (an initializer, an assignment, an argument, a return) when its
+value is exact there:
+
+```c
+f32 h = 0.5;          // ok
+f32 t = 0.1;          // error: write 0.1f
+f32 q = 1.0 / 2.0;    // error: a constant expression keeps f64
+f32 z = y * 0.5;      // error: f32 * f64 is f64 arithmetic
+```
 
 Float literals are parsed bit-exactly. The literal you write is
 the value you get, with no rounding beyond what IEEE 754 requires.

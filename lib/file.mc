@@ -984,10 +984,13 @@ FileWatch file_watch_dir(str dir) {
 
     when os(windows) {
         u16[_WIN_MAX_PATH] wdir;
-        MultiByteToWideChar(_WIN_CP_UTF8, 0, cdir, -1, &wdir[0], _WIN_MAX_PATH);
-        // FILE_NOTIFY_CHANGE_FILE_NAME|SIZE|LAST_WRITE, no subtree
-        i64 h = FindFirstChangeNotificationW(&wdir[0], 0, 0x19);
-        if h != -1 && h != 0 { r.h = h; r.ok = true; }
+        // A longer name does not convert, and the buffer then holds its
+        // first units with no terminator.
+        if MultiByteToWideChar(_WIN_CP_UTF8, 0, cdir, -1, &wdir[0], _WIN_MAX_PATH) > 0 {
+            // FILE_NOTIFY_CHANGE_FILE_NAME|SIZE|LAST_WRITE, no subtree
+            i64 h = FindFirstChangeNotificationW(&wdir[0], 0, 0x19);
+            if h != -1 && h != 0 { r.h = h; r.ok = true; }
+        }
     }
     when os(linux) || os(android) {
         i32 fd = sys_inotify_init1(_WATCH_IN_NONBLOCK);
